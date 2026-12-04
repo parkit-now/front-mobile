@@ -371,10 +371,6 @@ function DiscoveryMap({
               setSearchCenter(visibleRegionCenter);
               setPinShift({ latitude: 0, longitude: 0 });
               setUpdatedAt(new Date());
-              showToast({
-                message: 'Resultados actualizados en esta zona.',
-                kind: 'success',
-              });
             }}
             accessibilityRole="button"
           >

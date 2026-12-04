@@ -204,7 +204,7 @@ describe('MapResultsScreen', () => {
     expect(await screen.findByText('1 cochera Parkit cerca')).toBeTruthy();
   });
 
-  it('ofrece buscar de nuevo al mover el mapa lejos', async () => {
+  it('busca de nuevo al mover el mapa sin mostrar un aviso de exito', async () => {
     renderMap(DESTINATION);
     await screen.findByText('2 cocheras Parkit cerca');
 
@@ -218,8 +218,8 @@ describe('MapResultsScreen', () => {
       ),
     );
     expect(
-      await screen.findByText('Resultados actualizados en esta zona.'),
-    ).toBeTruthy();
+      screen.queryByText('Resultados actualizados en esta zona.'),
+    ).toBeNull();
   });
 
   it('recentra en la ubicación del conductor', async () => {
