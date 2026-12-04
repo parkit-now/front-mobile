@@ -85,7 +85,8 @@ export function MapResultsScreen({ navigation, route }: Props) {
         searched={searched}
         locating={currentLocation.pending}
         onSearch={() => {
-          navigation.navigate('DestinationSearch');
+          // Reutilizar el buscador conserva su texto y resultados al corregir el destino.
+          navigation.navigate('DestinationSearch', undefined, { pop: true });
         }}
         onBack={navigation.goBack}
         onLocate={() => {

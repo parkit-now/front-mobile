@@ -266,7 +266,11 @@ describe('MapResultsScreen', () => {
     );
     fireEvent.click(screen.getByLabelText('Volver'));
 
-    expect(navigation.navigate).toHaveBeenCalledWith('DestinationSearch');
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'DestinationSearch',
+      undefined,
+      { pop: true },
+    );
     expect(navigation.goBack).toHaveBeenCalledOnce();
   });
 });

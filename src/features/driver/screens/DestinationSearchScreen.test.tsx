@@ -1,5 +1,10 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import {
+  CommonActions,
+  StackActions,
+  StackRouter,
+} from '@react-navigation/routers';
+import { useState, type ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDriverData } from '../../../test/driverData';
 import { navigation, resetNavigation } from '../../../test/navigation';
@@ -53,6 +58,86 @@ function typeQuery(value: string) {
   fireEvent.change(screen.getByLabelText('Destino'), { target: { value } });
 }
 
+function SearchNavigation() {
+  const router = StackRouter({ initialRouteName: 'DiscoveryHome' });
+  const options = {
+    routeNames: ['DiscoveryHome', 'MapResults', 'DestinationSearch'],
+    routeParamList: {},
+    routeGetIdList: {},
+  };
+  const transition = (
+    current: ReturnType<typeof router.getInitialState>,
+    action: Parameters<typeof router.getStateForAction>[1],
+  ) =>
+    router.getRehydratedState(
+      router.getStateForAction(current, action, options) ?? current,
+      options,
+    );
+  const [state, setState] = useState(() => {
+    let initial = router.getInitialState(options);
+    for (const name of ['MapResults', 'DestinationSearch']) {
+      initial = transition(initial, CommonActions.navigate(name));
+    }
+    return initial;
+  });
+  const navigate = (
+    name: string,
+    params?: object,
+    navigationOptions?: { pop?: boolean },
+  ) => {
+    setState((current) =>
+      transition(
+        current,
+        CommonActions.navigate(name, params, navigationOptions),
+      ),
+    );
+  };
+  const goBack = () => {
+    setState((current) => transition(current, CommonActions.goBack()));
+  };
+  const popTo = (name: string, params?: object) => {
+    setState((current) =>
+      transition(current, StackActions.popTo(name, params)),
+    );
+  };
+  return (
+    <>
+      {state.routes.map((route, index) => (
+        <div key={route.key} hidden={index !== state.index}>
+          {route.name === 'DestinationSearch' ? (
+            <DestinationSearchScreen
+              {...({
+                navigation: { ...navigation, navigate, goBack, popTo },
+              } as unknown as Props)}
+            />
+          ) : route.name === 'MapResults' ? (
+            <>
+              <p>
+                Mapa:{' '}
+                {
+                  (
+                    route.params as
+                      | { destination?: SearchDestination }
+                      | undefined
+                  )?.destination?.address
+                }
+              </p>
+              <button onClick={goBack}>Volver a resultados</button>
+              <button
+                onClick={() =>
+                  navigate('DestinationSearch', undefined, { pop: true })
+                }
+              >
+                Cambiar destino
+              </button>
+            </>
+          ) : null}
+        </div>
+      ))}
+    </>
+  );
+}
+
 describe('DestinationSearchScreen', () => {
   beforeEach(() => {
     resetNavigation();
@@ -73,7 +158,7 @@ describe('DestinationSearchScreen', () => {
 
     fireEvent.click(await screen.findByText('Obelisco'));
 
-    expect(navigation.popTo).toHaveBeenCalledWith('MapResults', {
+    expect(navigation.navigate).toHaveBeenCalledWith('MapResults', {
       destination: expect.objectContaining({ id: 'recent' }) as unknown,
     });
   });
@@ -97,7 +182,7 @@ describe('DestinationSearchScreen', () => {
       undefined,
     );
     expect(recents.saveRecentDestination).toHaveBeenCalledWith(address);
-    expect(navigation.popTo).toHaveBeenCalledWith('MapResults', {
+    expect(navigation.navigate).toHaveBeenCalledWith('MapResults', {
       destination: address,
     });
   });
@@ -133,7 +218,7 @@ describe('DestinationSearchScreen', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Destino').value).toBe(
       'Av. Corrientes ',
     );
-    expect(navigation.popTo).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
   });
 
   it('ofrece buscar en el mapa si nada coincide', async () => {
@@ -148,7 +233,7 @@ describe('DestinationSearchScreen', () => {
     expect(await screen.findByText('Sin resultados para “zzzz”')).toBeTruthy();
     fireEvent.click(screen.getByText('Buscar en el mapa'));
 
-    expect(navigation.popTo).toHaveBeenCalledWith('MapResults', {
+    expect(navigation.navigate).toHaveBeenCalledWith('MapResults', {
       destination: undefined,
     });
   });
@@ -195,7 +280,7 @@ describe('DestinationSearchScreen', () => {
     fireEvent.click(screen.getByText('Usar mi ubicación actual'));
 
     await waitFor(() =>
-      expect(navigation.popTo).toHaveBeenCalledWith('MapResults', {
+      expect(navigation.navigate).toHaveBeenCalledWith('MapResults', {
         destination: here,
       }),
     );
@@ -208,6 +293,53 @@ describe('DestinationSearchScreen', () => {
 
     expect(navigation.goBack).toHaveBeenCalledOnce();
   });
+
+  it.each(['Volver a resultados', 'Cambiar destino'])(
+    'conserva la consulta y las opciones al regresar con %s',
+    async (backAction) => {
+      destinations.searchDestinationSuggestions.mockResolvedValue({
+        places: [],
+        addresses: [
+          destination({
+            id: 'san-fernando',
+            name: 'Libertad 2968',
+            address: 'San Fernando, Buenos Aires',
+          }),
+          destination({
+            id: 'vicente-lopez',
+            name: 'Libertad 2968',
+            address: 'Vicente López, Buenos Aires',
+          }),
+        ],
+        parkings: [],
+      });
+      renderWithProviders(<SearchNavigation />);
+      typeQuery('libertad 2968');
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Libertad 2968, San Fernando, Buenos Aires',
+        }),
+      );
+      expect(screen.queryByRole('textbox', { name: 'Destino' })).toBeNull();
+      expect(screen.getByText('Mapa: San Fernando, Buenos Aires')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: backAction }));
+      expect(
+        screen.getByRole<HTMLInputElement>('textbox', { name: 'Destino' })
+          .value,
+      ).toBe('libertad 2968');
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Libertad 2968, Vicente López, Buenos Aires',
+        }),
+      );
+      expect(
+        screen.getByText('Mapa: Vicente López, Buenos Aires'),
+      ).toBeTruthy();
+      expect(destinations.searchDestinationSuggestions).toHaveBeenCalledTimes(
+        1,
+      );
+    },
+  );
 
   it('avisa si Photon falla sin afirmar que no hay coincidencias', async () => {
     destinations.searchDestinationSuggestions.mockResolvedValue({
@@ -257,7 +389,7 @@ describe('DestinationSearchScreen', () => {
       failedProviders: [],
     });
     fireEvent.click(await screen.findByText('Obelisco'));
-    expect(navigation.popTo).toHaveBeenCalledWith('MapResults', {
+    expect(navigation.navigate).toHaveBeenCalledWith('MapResults', {
       destination: place,
     });
     expect(screen.queryByText('Búsqueda incompleta')).toBeNull();

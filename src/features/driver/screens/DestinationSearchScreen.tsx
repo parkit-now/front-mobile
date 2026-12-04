@@ -80,7 +80,7 @@ export function DestinationSearchScreen({ navigation }: Props) {
   function selectDestination(destination: SearchDestination) {
     Keyboard.dismiss();
     remember(destination);
-    navigation.popTo('MapResults', { destination });
+    navigation.navigate('MapResults', { destination });
   }
 
   async function selectCurrentLocation() {
@@ -320,7 +320,7 @@ export function DestinationSearchScreen({ navigation }: Props) {
                     // falta es ir a la zona moviendo el mapa.
                     onPress={() => {
                       Keyboard.dismiss();
-                      navigation.popTo('MapResults', {
+                      navigation.navigate('MapResults', {
                         destination: undefined,
                       });
                     }}
