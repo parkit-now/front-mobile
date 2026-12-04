@@ -19,6 +19,41 @@ GOOGLE_MAPS_IOS_API_KEY="..."
 - Restringir cada clave exclusivamente al Maps SDK de su plataforma.
 - No versionar claves en `app.json` ni en el repositorio.
 
+## Parkit Dev por USB (Android)
+
+El mapa usa `react-native-maps` 1.26.0; Expo Go para SDK 52 incluye 1.18.0.
+Por eso el proyecto completo requiere una compilacion propia. No bajar Maps
+ni actualizar Expo para resolver `RNMapsAirModule`.
+
+```bash
+make dev-build-usb ENV_FILE=.env.production
+make dev-usb ENV_FILE=.env.production
+```
+
+Tambien se admite `ENV_FILE=.env.local`. Con varios dispositivos, indicar
+`DEVICE=<serial>` en ambos comandos. El entorno se carga directamente, sin
+reemplazar `.env`. La primera compilacion puede demorar varios minutos; luego
+alcanza `dev-usb` para cambios de JavaScript/TypeScript. Recompilar al cambiar
+dependencias nativas o configuracion de la app.
+
+- Instala **Parkit Dev** (`com.parkit.mobile.dev`, esquema `parkit-dev`), sin
+  reemplazar Parkit ni compartir su sesion. Para este diagnostico usar email y
+  contrasena: OAuth requiere autorizar su callback aparte, no se modifica prod.
+- Requiere SDK Android completo en `ANDROID_HOME` (por defecto `~/Android/Sdk`)
+  y Java 17 en `PARKIT_JAVA_HOME` (por defecto `/usr/lib/jvm/java-17-openjdk-amd64`).
+  No cambia el Java predeterminado del equipo.
+- La clave `GOOGLE_MAPS_ANDROID_DEV_API_KEY` va en `.env.android-dev.local`,
+  ignorado por Git. Debe permitir solo Maps SDK for Android, paquete
+  `com.parkit.mobile.dev` y SHA-1 del certificado `android/app/debug.keystore`.
+  No reutilizar ni ampliar las restricciones de una clave release.
+- `android/` es generado. Tanto `dev-build-usb` como `apk` regeneran Android
+  limpiamente para no mezclar las identidades o claves de las variantes.
+  No hacer cambios manuales alli; usar config plugins.
+- Metro usa localhost:8081 con `adb reverse`. Detener otro Metro en ese puerto
+  antes de iniciar. No hace falta Expo Go.
+- Con `.env.production`, las acciones siguen siendo reales: limitar esta prueba
+  a login, busquedas y lectura; no generar reservas ni pagos de prueba.
+
 ## Stack
 
 - Expo SDK 52
