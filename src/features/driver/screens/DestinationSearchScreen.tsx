@@ -37,6 +37,17 @@ export function DestinationSearchScreen({ navigation }: Props) {
   const search = useDestinationSearch(query, accessToken);
   const hasQuery = query.trim().length >= 3;
   const hasError = search.status === 'error';
+  const incomplete = search.failedProviders.length > 0;
+  const partialLabels = search.failedProviders
+    .map(
+      (provider) =>
+        ({
+          places: 'lugares',
+          addresses: 'direcciones',
+          parkings: 'estacionamientos',
+        })[provider],
+    )
+    .join(', ');
   const showingResults = hasQuery && !hasError;
   const rows = buildSearchRows({
     query,
@@ -100,7 +111,7 @@ export function DestinationSearchScreen({ navigation }: Props) {
               value={query}
               onChangeText={setQuery}
               style={styles.input}
-              placeholder="Estacionamiento, dirección o esquina"
+              placeholder="Lugar, estacionamiento, dirección o esquina"
               placeholderTextColor={driverColors.textMuted}
               returnKeyType="search"
               autoCapitalize="words"
@@ -121,7 +132,7 @@ export function DestinationSearchScreen({ navigation }: Props) {
           </View>
         </View>
 
-        {search.status === 'loading' ? (
+        {search.status === 'loading' && !incomplete ? (
           <View style={styles.statusRow}>
             <View style={styles.loadingDot} />
             <Text style={styles.statusText}>Buscando…</Text>
@@ -133,6 +144,30 @@ export function DestinationSearchScreen({ navigation }: Props) {
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
               <>
+                {incomplete ? (
+                  <View style={styles.errorState} accessibilityRole="alert">
+                    <Text style={styles.errorTitle}>Búsqueda incompleta</Text>
+                    <Text style={styles.errorCopy}>
+                      No pudimos consultar: {partialLabels}.
+                    </Text>
+                    <Pressable
+                      style={styles.retryButton}
+                      onPress={search.retry}
+                      disabled={search.status === 'loading'}
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        disabled: search.status === 'loading',
+                        busy: search.status === 'loading',
+                      }}
+                    >
+                      <Text style={styles.retryText}>
+                        {search.status === 'loading'
+                          ? 'Buscando…'
+                          : 'Reintentar'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
                 {hasError ? (
                   <View style={styles.errorState}>
                     <Text style={styles.errorTitle}>
@@ -268,7 +303,9 @@ export function DestinationSearchScreen({ navigation }: Props) {
                     color={driverColors.disabled}
                   />
                   <Text style={styles.emptyTitle}>
-                    Sin resultados para “{query.trim()}”
+                    {incomplete
+                      ? 'No pudimos completar la búsqueda'
+                      : `Sin resultados para “${query.trim()}”`}
                   </Text>
                   <Text style={styles.emptyCopy}>
                     Probá con la calle y la altura, el nombre de un lugar o de

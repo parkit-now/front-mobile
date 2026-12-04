@@ -3,6 +3,7 @@ import type { Coordinate } from '../geo';
 import type { SearchDestination } from '../discovery';
 import type { ParkingLot } from '../mock';
 import { searchDestinationSuggestions } from '../services/destinations';
+import type { SearchProvider } from '../services/searchDiagnostics';
 
 type SearchStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -11,6 +12,7 @@ type DestinationSearchState = {
   places: SearchDestination[];
   results: SearchDestination[];
   parkings: ParkingLot[];
+  failedProviders: SearchProvider[];
   retry: () => void;
 };
 
@@ -25,9 +27,12 @@ export function useDestinationSearch(
   const [places, setPlaces] = useState<SearchDestination[]>([]);
   const [results, setResults] = useState<SearchDestination[]>([]);
   const [parkings, setParkings] = useState<ParkingLot[]>([]);
+  const [failedProviders, setFailedProviders] = useState<SearchProvider[]>([]);
+  const [resultKey, setResultKey] = useState('');
   const [retryKey, setRetryKey] = useState(0);
   const latitude = coords?.latitude;
   const longitude = coords?.longitude;
+  const searchKey = JSON.stringify([query, accessToken, latitude, longitude]);
 
   useEffect(() => {
     if (query.trim().length < 3) {
@@ -35,6 +40,7 @@ export function useDestinationSearch(
       setPlaces([]);
       setResults([]);
       setParkings([]);
+      setFailedProviders([]);
       return;
     }
 
@@ -49,6 +55,8 @@ export function useDestinationSearch(
         .then((suggestions) => {
           if (!active) return;
           setPlaces(suggestions.places);
+          setFailedProviders(suggestions.failedProviders ?? []);
+          setResultKey(searchKey);
           setResults(suggestions.addresses);
           setParkings(suggestions.parkings);
           setStatus('success');
@@ -58,6 +66,8 @@ export function useDestinationSearch(
           setPlaces([]);
           setResults([]);
           setParkings([]);
+          setFailedProviders([]);
+          setResultKey(searchKey);
           setStatus('error');
         });
     }, SEARCH_DEBOUNCE_MS);
@@ -66,11 +76,19 @@ export function useDestinationSearch(
       active = false;
       clearTimeout(timeout);
     };
-  }, [query, accessToken, latitude, longitude, retryKey]);
+  }, [query, accessToken, latitude, longitude, retryKey, searchKey]);
 
   const retry = useCallback(() => {
     setRetryKey((current) => current + 1);
   }, []);
 
-  return { status, places, results, parkings, retry };
+  const current = resultKey === searchKey;
+  return {
+    status,
+    places: current ? places : [],
+    results: current ? results : [],
+    parkings: current ? parkings : [],
+    failedProviders: current ? failedProviders : [],
+    retry,
+  };
 }

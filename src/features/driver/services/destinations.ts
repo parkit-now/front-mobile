@@ -3,6 +3,7 @@ import type { ParkingLot } from '../mock';
 import { searchGeorefAddresses } from './georef';
 import { searchParkingsByName } from './driver';
 import { searchPhotonPlaces } from './photon';
+import { diagnoseSearch, type SearchProvider } from './searchDiagnostics';
 
 export type DestinationSuggestions = {
   /** Lugares y barrios por nombre (Photon). */
@@ -10,6 +11,7 @@ export type DestinationSuggestions = {
   /** Calles, alturas y esquinas (Georef). */
   addresses: SearchDestination[];
   parkings: ParkingLot[];
+  failedProviders: SearchProvider[];
 };
 
 /**
@@ -25,7 +27,11 @@ export async function searchDestinationSuggestions(
   const [places, addresses, parkings] = await Promise.allSettled([
     searchPhotonPlaces(query),
     searchGeorefAddresses(query),
-    searchParkingsByName(query.trim(), bearer, coords),
+    diagnoseSearch('parkings', async (httpStatus) => {
+      const results = await searchParkingsByName(query.trim(), bearer, coords);
+      httpStatus(200);
+      return results;
+    }),
   ]);
   if (
     places.status === 'rejected' &&
@@ -35,6 +41,11 @@ export async function searchDestinationSuggestions(
     throw addresses.reason;
   }
   return {
+    failedProviders: [
+      ...(places.status === 'rejected' ? ['places' as const] : []),
+      ...(addresses.status === 'rejected' ? ['addresses' as const] : []),
+      ...(parkings.status === 'rejected' ? ['parkings' as const] : []),
+    ],
     places: places.status === 'fulfilled' ? places.value : [],
     addresses: addresses.status === 'fulfilled' ? addresses.value : [],
     parkings: parkings.status === 'fulfilled' ? parkings.value : [],

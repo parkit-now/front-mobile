@@ -208,4 +208,88 @@ describe('DestinationSearchScreen', () => {
 
     expect(navigation.goBack).toHaveBeenCalledOnce();
   });
+
+  it('avisa si Photon falla sin afirmar que no hay coincidencias', async () => {
+    destinations.searchDestinationSuggestions.mockResolvedValue({
+      places: [],
+      addresses: [],
+      parkings: [],
+      failedProviders: ['places'],
+    });
+    renderSearch();
+    typeQuery('Obelisco');
+    expect(await screen.findByText('Búsqueda incompleta')).toBeTruthy();
+    expect(screen.queryByText('Sin resultados para “Obelisco”')).toBeNull();
+    expect(screen.getByText('No pudimos consultar: lugares.')).toBeTruthy();
+    expect(screen.getByText('Buscar en el mapa')).toBeTruthy();
+  });
+
+  it('conserva los resultados parciales durante el reintento y abre el lugar recuperado', async () => {
+    let complete!: (value: unknown) => void;
+    const place = destination({
+      id: 'obelisco',
+      name: 'Obelisco',
+      kind: 'place',
+    });
+    destinations.searchDestinationSuggestions
+      .mockResolvedValueOnce({
+        places: [],
+        addresses: [destination()],
+        parkings: [],
+        failedProviders: ['places'],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = resolve;
+          }),
+      );
+    renderSearch();
+    typeQuery('Obelisco');
+    await screen.findByText('Búsqueda incompleta');
+    fireEvent.click(screen.getByText('Reintentar'));
+    expect(screen.getByText('Av. Corrientes 1234')).toBeTruthy();
+    await waitFor(() => expect(complete).toBeTypeOf('function'));
+    complete({
+      places: [place],
+      addresses: [],
+      parkings: [],
+      failedProviders: [],
+    });
+    fireEvent.click(await screen.findByText('Obelisco'));
+    expect(navigation.popTo).toHaveBeenCalledWith('MapResults', {
+      destination: place,
+    });
+    expect(screen.queryByText('Búsqueda incompleta')).toBeNull();
+  });
+
+  it('ignora una respuesta vieja cuando la consulta cambia', async () => {
+    let completeOld!: (value: unknown) => void;
+    destinations.searchDestinationSuggestions
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            completeOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        places: [destination({ name: 'Facultad' })],
+        addresses: [],
+        parkings: [],
+        failedProviders: [],
+      });
+    renderSearch();
+    typeQuery('Obelisco');
+    await waitFor(() => expect(completeOld).toBeTypeOf('function'));
+    typeQuery('Facultad');
+    await screen.findByText('Facultad');
+    completeOld({
+      places: [destination({ name: 'Obelisco' })],
+      addresses: [],
+      parkings: [],
+      failedProviders: [],
+    });
+    await waitFor(() => expect(screen.queryByText('Obelisco')).toBeNull());
+    expect(screen.getByText('Facultad')).toBeTruthy();
+  });
 });

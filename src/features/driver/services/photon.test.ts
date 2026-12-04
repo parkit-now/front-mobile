@@ -33,7 +33,7 @@ describe('mapPhotonFeatures', () => {
       {
         id: 'photon:W1',
         name: 'Teatro Colón',
-        address: 'Cerrito 628 · San Nicolás',
+        address: 'Cerrito 628 · San Nicolás · CABA',
         kind: 'place',
         coordinate: { latitude: -34.6011, longitude: -58.3831 },
       },
@@ -52,7 +52,7 @@ describe('mapPhotonFeatures', () => {
     expect(palermo.address).toBe('Barrio · CABA');
   });
 
-  it('descarta lo que está fuera de CABA aunque caiga en el rectángulo', () => {
+  it('conserva lugares fuera de CABA y muestra su ciudad y provincia', () => {
     expect(
       mapPhotonFeatures([
         feature({
@@ -61,7 +61,12 @@ describe('mapPhotonFeatures', () => {
           state: 'Buenos Aires',
         }),
       ]),
-    ).toEqual([]);
+    ).toEqual([
+      expect.objectContaining({
+        name: 'Teatro Colonial',
+        address: 'Avellaneda · Buenos Aires',
+      }),
+    ]);
   });
 
   it('sin provincia, la comuna alcanza para saber que es CABA', () => {
@@ -80,8 +85,8 @@ describe('mapPhotonFeatures', () => {
       feature({ name: 'Obelisco', district: 'Palermo', state: CABA }),
     ]);
     expect(result.map((item) => item.address)).toEqual([
-      'San Nicolás',
-      'Palermo',
+      'San Nicolás · CABA',
+      'Palermo · CABA',
     ]);
   });
 
@@ -90,6 +95,48 @@ describe('mapPhotonFeatures', () => {
       feature({ name: `Lugar ${index}`, state: CABA }),
     );
     expect(mapPhotonFeatures(many)).toHaveLength(5);
+  });
+
+  it('prioriza CABA entre nombres iguales sin eliminar homonimos externos', () => {
+    const results = mapPhotonFeatures(
+      [
+        feature({
+          name: 'Plaza San Martín',
+          district: 'Centro',
+          city: 'Rosario',
+          state: 'Santa Fe',
+        }),
+        feature({ name: 'Plaza San Martín', district: 'Retiro', state: CABA }),
+        feature({
+          name: 'Plaza San Martín',
+          district: 'Centro',
+          city: 'Córdoba',
+          state: 'Córdoba',
+        }),
+      ],
+      'plaza san martin',
+    );
+    expect(results.map((item) => item.address)).toEqual([
+      'Retiro · CABA',
+      'Centro · Rosario · Santa Fe',
+      'Centro · Córdoba',
+    ]);
+    expect(new Set(results.map((item) => item.id)).size).toBe(3);
+  });
+
+  it('una coincidencia exacta externa supera un nombre parecido de CABA', () => {
+    const results = mapPhotonFeatures(
+      [
+        feature({ name: 'Teatro Colonial', state: CABA }),
+        feature({
+          name: 'Teatro Colón',
+          city: 'Mar del Plata',
+          state: 'Buenos Aires',
+        }),
+      ],
+      'teatro colon',
+    );
+    expect(results[0].address).toBe('Mar del Plata · Buenos Aires');
   });
 });
 
