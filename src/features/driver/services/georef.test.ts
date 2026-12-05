@@ -33,7 +33,7 @@ describe('georef', () => {
     ]);
     expect(result).toEqual([
       {
-        id: 'georef:Av. Cabildo',
+        id: 'georef:Av. Cabildo|Comuna 12, CABA',
         name: 'Av. Cabildo',
         address: 'Comuna 12, CABA',
         kind: 'street',
@@ -56,6 +56,53 @@ describe('georef', () => {
     expect(normalizeGeorefQuery('Doctor Honorio Pueyrredón 1000')).toBe(
       'dr Honorio Pueyrredón 1000',
     );
+  });
+
+  it('prioriza CABA sin ocultar calles iguales en otras localidades', () => {
+    const address = (city: string, province: string, id: string) => ({
+      nomenclatura: `LIBERTAD 1000, ${city}, ${province}`,
+      ubicacion: { lat: -34.5, lon: -58.5 },
+      departamento: { nombre: city },
+      localidad_censal: { nombre: city },
+      provincia: { id, nombre: province },
+    });
+    const sanFernando = address('San Fernando', 'Buenos Aires', '06');
+    const results = mapGeorefAddresses([
+      sanFernando,
+      address('Vicente López', 'Buenos Aires', '06'),
+      address('Comuna 1', 'Ciudad Autónoma de Buenos Aires', '02'),
+      sanFernando,
+    ]);
+    expect(results.map((item) => item.address)).toEqual([
+      'Comuna 1, CABA',
+      'San Fernando, Buenos Aires',
+      'Vicente López, Buenos Aires',
+    ]);
+    expect(new Set(results.map((item) => item.id)).size).toBe(3);
+  });
+
+  it('no inventa CABA si falta metadata geografica', () => {
+    const [result] = mapGeorefAddresses([
+      {
+        nomenclatura: 'LIBERTAD 2968, General Roca, Río Negro',
+        ubicacion: { lat: -39, lon: -67.5 },
+      },
+    ]);
+    expect(result.address).toBe('General Roca, Río Negro');
+  });
+
+  it('abrevia CABA sin repetir su nombre como localidad', () => {
+    const [result] = mapGeorefAddresses([
+      {
+        nomenclatura:
+          'AV SANTA FE 3200, Comuna 2, Ciudad Autónoma de Buenos Aires',
+        ubicacion: { lat: -34.59, lon: -58.4 },
+        departamento: { nombre: 'Comuna 2' },
+        localidad_censal: { nombre: 'Ciudad Autónoma de Buenos Aires' },
+        provincia: { id: '02', nombre: 'Ciudad Autónoma de Buenos Aires' },
+      },
+    ]);
+    expect(result.address).toBe('Comuna 2, CABA');
   });
 
   it('no toca palabras que sólo empiezan igual', () => {

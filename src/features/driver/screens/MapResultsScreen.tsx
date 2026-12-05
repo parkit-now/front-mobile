@@ -85,7 +85,8 @@ export function MapResultsScreen({ navigation, route }: Props) {
         searched={searched}
         locating={currentLocation.pending}
         onSearch={() => {
-          navigation.navigate('DestinationSearch');
+          // Reutilizar el buscador conserva su texto y resultados al corregir el destino.
+          navigation.navigate('DestinationSearch', undefined, { pop: true });
         }}
         onBack={navigation.goBack}
         onLocate={() => {
@@ -371,10 +372,6 @@ function DiscoveryMap({
               setSearchCenter(visibleRegionCenter);
               setPinShift({ latitude: 0, longitude: 0 });
               setUpdatedAt(new Date());
-              showToast({
-                message: 'Resultados actualizados en esta zona.',
-                kind: 'success',
-              });
             }}
             accessibilityRole="button"
           >

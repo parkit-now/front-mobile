@@ -19,6 +19,97 @@ GOOGLE_MAPS_IOS_API_KEY="..."
 - Restringir cada clave exclusivamente al Maps SDK de su plataforma.
 - No versionar claves en `app.json` ni en el repositorio.
 
+## Parkit Dev por USB (Android)
+
+El mapa usa `react-native-maps` 1.26.0; Expo Go para SDK 52 incluye 1.18.0.
+Por eso el proyecto completo requiere una compilacion propia. No bajar Maps
+ni actualizar Expo para resolver `RNMapsAirModule`.
+
+```bash
+make dev-build-usb ENV_FILE=.env.production
+make dev-usb ENV_FILE=.env.production
+```
+
+Tambien se admite `ENV_FILE=.env.local`. Con varios dispositivos, indicar
+`DEVICE=<serial>` en ambos comandos. El entorno se carga directamente, sin
+reemplazar `.env`. La primera compilacion puede demorar varios minutos; luego
+alcanza `dev-usb` para cambios de JavaScript/TypeScript. Recompilar al cambiar
+dependencias nativas o configuracion de la app.
+
+- Instala **Parkit Dev** (`com.parkit.mobile.dev`, esquema `parkit-dev`), sin
+  reemplazar Parkit ni compartir su sesion. Para este diagnostico usar email y
+  contrasena: OAuth requiere autorizar su callback aparte, no se modifica prod.
+- Requiere SDK Android completo en `ANDROID_HOME` (por defecto `~/Android/Sdk`)
+  y Java 17 en `PARKIT_JAVA_HOME` (por defecto `/usr/lib/jvm/java-17-openjdk-amd64`).
+  No cambia el Java predeterminado del equipo.
+- La clave `GOOGLE_MAPS_ANDROID_DEV_API_KEY` va en `.env.android-dev.local`,
+  ignorado por Git. Debe permitir solo Maps SDK for Android, paquete
+  `com.parkit.mobile.dev` y SHA-1 del certificado `android/app/debug.keystore`.
+  No reutilizar ni ampliar las restricciones de una clave release.
+- `android/` es generado. Tanto `dev-build-usb` como `apk` regeneran Android
+  limpiamente para no mezclar las identidades o claves de las variantes.
+  No hacer cambios manuales alli; usar config plugins.
+- Metro usa localhost:8081 con `adb reverse`. Detener otro Metro en ese puerto
+  antes de iniciar. No hace falta Expo Go.
+- Con `.env.production`, las acciones siguen siendo reales: limitar esta prueba
+  a login, busquedas y lectura; no generar reservas ni pagos de prueba.
+
+Los logs `[destination-search]` muestran proveedor, estado HTTP (o `null` si
+no hubo respuesta), duracion, cantidad de resultados y resultado/timeout. No
+registran consultas, coordenadas, tokens ni cuerpos de respuesta, y se desactivan
+en release. Un proveedor caido produce **Busqueda incompleta** con reintento,
+manteniendo los resultados recibidos de los demas.
+
+Casos de comprobacion: `Obelisco`, `Facultad de Ingenieria UBA` y
+`Paseo Colon e Independencia`. Al seleccionar una sugerencia, verificar el
+destino y las cocheras Parkit dentro del radio actual de 5 km.
+
+### Diagnostico del 4 de diciembre de 2026
+
+- Build debug completado con Java 17, SDK 52 y Maps 1.26.0. Parkit Dev se
+  instalo junto a Parkit 1.1.0 en el Samsung SM-S906E, sin reemplazarla.
+  La app inicia y permite login sin el error `RNMapsAirModule`. La sesion y
+  el destino reciente se conservaron despues de cerrar y reabrir Parkit Dev.
+- En las busquedas de `Obelisco` y `Facultad de Ingenieria UBA` desde Android,
+  inicialmente Photon respondio
+  **403 Forbidden** (nginx); Georef y la busqueda de cocheras respondieron 200.
+  El rechazo se resolvio identificando la app nativa con un `User-Agent`
+  propio, su web publica y el repositorio como contacto tecnico, siguiendo
+  las [indicaciones del mantenedor](https://community.openstreetmap.org/t/getting-403-response-when-calling-the-api-endpoint-via-a-specific-device/141345/5).
+  No se suplanta un navegador ni se cambia el proveedor.
+- Se verifico en pantalla el aviso de busqueda incompleta. Antes se ocultaba
+  el fallo individual del proveedor y se presentaba como ausencia de resultados.
+- `Paseo Colon e Independencia` devolvio una sugerencia de Georef pese al
+  fallo de Photon. Al seleccionarla se renderizaron mapa, marcador de destino
+  y dos cocheras; FIUBA aparecio a 83 m. El radio de consulta sigue siendo
+  5000 m, cubierto por las pruebas del servicio y la pantalla de resultados.
+- Las consultas publicas desde la PC si devolvieron Obelisco y FIUBA. Eso no
+  demostraba que funcionaran desde Android. Despues del arreglo se verifico
+  en el Samsung: Photon responde 200, Obelisco aparece primero y al elegirlo
+  se muestra su marcador y dos cocheras cercanas. FIUBA tambien aparece como
+  lugar, con direccion Avenida Paseo Colon 850.
+- Se fijo `lang=default`: Photon no admite `lang=es` en esta instancia y una
+  respuesta localizada en ingles podia ser descartada por el antiguo filtro de CABA.
+  Es una correccion independiente de la identificacion del cliente.
+- La busqueda ya no esta restringida a CABA: Georef consulta direcciones de
+  Argentina y prioriza las coincidencias de CABA recibidas. Photon usa CABA
+  como foco geografico, sin un rectangulo de exclusion. Las sugerencias
+  incluyen localidad/provincia y no mezclan calles homonimas de otras ciudades.
+  La cobertura de direcciones sigue dependiendo de los datos del proveedor.
+- Las solicitudes Photon se separan al menos un segundo por instancia, se
+  reutilizan consultas en curso y se omiten consultas intermedias pendientes.
+  Cache en memoria de cinco minutos y hasta treinta consultas; los errores
+  no se cachean. La web conserva el User-Agent que gestiona su navegador.
+- Pruebas automatizadas: 450 casos aprobados, lint, typecheck y export web.
+  Sin reservas, pagos, migraciones ni cambios de backend de produccion.
+
+El servidor publico de Photon es de uso moderado y sin garantia de servicio;
+ver su [politica de uso](https://github.com/komoot/photon#demo-server).
+Antes de depender de el para produccion, evaluar una instancia propia o un
+proveedor con condiciones de servicio acordes. El limite local no limita el
+trafico agregado de varios dispositivos: si el uso total supera el permitido
+por el servicio, hace falta una instancia propia o un proveedor contratado.
+
 ## Stack
 
 - Expo SDK 52

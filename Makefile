@@ -7,10 +7,12 @@ RESET := \033[0m
 
 ENV_LOCAL := .env.local
 ENV_PROD  := .env.production
+ENV_FILE ?=
+DEVICE ?=
 
-.PHONY: help install dev dev-local-usb prod apk build lint typecheck test format \
+.PHONY: help install dev dev-local-usb prod apk build lint typecheck test coverage format \
         env-check env-use-local env-use-prod \
-        sync-types clean _detect-android-sdk
+        sync-types clean _detect-android-sdk dev-build-usb dev-usb
 
 # Bash snippet shared by install/dev: resuelve ANDROID_HOME en $$android_home
 # (respeta el del entorno; si está vacío, prueba rutas comunes con platform-tools/adb).
@@ -73,6 +75,12 @@ env-use-prod: ## Activar entorno produccion (copia .env.production → .env)
 	@echo "✓ .env apunta a entorno PRODUCCION ($(ENV_PROD))"
 
 ##@ Desarrollo
+dev-build-usb: ## Compilar e instalar Parkit Dev: ENV_FILE=.env.production DEVICE=<serial>
+	@bash scripts/android-dev.sh build "$(ENV_FILE)" "$(DEVICE)"
+
+dev-usb: ## Metro por USB para Parkit Dev: ENV_FILE=.env.production DEVICE=<serial>
+	@bash scripts/android-dev.sh start "$(ENV_FILE)" "$(DEVICE)"
+
 dev: install env-use-local ## Levantar app apuntando al backend LOCAL (autodetecta ANDROID_HOME)
 	@$(USE_ACTIVE_ENV); $(DETECT_ANDROID_SDK); \
 	if [ -z "$$android_home" ]; then \
@@ -114,9 +122,10 @@ prod: env-use-prod ## Levantar Expo en modo prod (--no-dev --minify) con link/QR
 apk: ## APK release (JS embebido) con el .env activo, instalado en el celu por USB
 	@$(REQUIRE_ACTIVE_ENV); $(USE_ACTIVE_ENV); $(DETECT_ANDROID_SDK); \
 	if [ -z "$$android_home" ]; then echo "✗ Falta el Android SDK (seteá ANDROID_HOME)"; exit 1; fi; \
+	export APP_VARIANT=production; \
 	echo "→ API: $${EXPO_PUBLIC_API_URL:-<sin definir>}"; \
-	rm -rf android/app/build/generated/assets/createBundleReleaseJsAndAssets; \
 	if [ -x android/gradlew ]; then (cd android && ./gradlew --stop >/dev/null 2>&1 || true); fi; \
+	ANDROID_HOME="$$android_home" bunx expo prebuild --platform android --clean --no-install; \
 	ANDROID_HOME="$$android_home" PATH="$$android_home/platform-tools:$$PATH" \
 		bunx expo run:android --variant release --no-bundler
 	@echo "✓ APK en android/app/build/outputs/apk/release/app-release.apk"
@@ -133,6 +142,9 @@ typecheck: ## Ejecutar TypeScript sin emitir
 
 test: ## Ejecutar tests
 	@bun run test
+
+coverage: ## Ejecutar tests con reporte de cobertura (coverage/)
+	@bun run test:coverage
 
 format: ## Formatear archivos
 	@bun run format

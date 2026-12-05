@@ -1,14 +1,15 @@
+import { Platform } from 'react-native';
 import type { SearchDestination } from '../discovery';
+import { diagnoseSearch } from './searchDiagnostics';
 
 // Photon (komoot): búsqueda de lugares por nombre sobre OpenStreetMap. Gratuita
 // y sin clave; complementa a Georef, que sólo entiende calles y alturas. Es
 // el servidor público, pensado para uso moderado: alcanza para el MVP.
 const PHOTON_URL = 'https://photon.komoot.io/api/';
-// Rectángulo de CABA (oeste, sur, este, norte); el filtro fino es `isInCaba`.
-const CABA_BBOX = '-58.55,-34.72,-58.32,-34.52';
+// Punto de preferencia, no limite geografico: Photon puede devolver otros lugares.
+const CABA_FOCUS = { lat: '-34.6037', lon: '-58.3816' };
 const MAX_RESULTS = 5;
-// Se piden más de los que se muestran: parte se descarta por estar fuera de
-// CABA o repetida.
+// Se piden mas de los que se muestran para ordenar y deduplicar coincidencias.
 const REQUEST_LIMIT = 12;
 const TIMEOUT_MS = 6000;
 const CABA = 'Ciudad Autónoma de Buenos Aires';
@@ -40,42 +41,104 @@ export type PhotonFeature = {
     county?: string;
     city?: string;
     state?: string;
+    country?: string;
   };
 };
 
-export async function searchPhotonPlaces(
+// Identificacion propia solicitada por el mantenedor del servidor publico.
+// No usar el agente generico de OkHttp ni suplantar un navegador.
+const USER_AGENT =
+  'Parkit-Mobile (com.parkit.mobile; +https://parkit-now.vercel.app/; https://github.com/parkit-now/front-mobile/issues)';
+const REQUEST_INTERVAL_MS = 1000;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_LIMIT = 30;
+
+/** Una instancia por app: no acumula consultas obsoletas mientras se escribe. */
+export function createPhotonSearch(request = requestPhotonPlaces) {
+  const cache = new Map<
+    string,
+    { expiresAt: number; results: SearchDestination[] }
+  >();
+  const pending = new Map<string, Promise<SearchDestination[]>>();
+  let lastStartedAt = Number.NEGATIVE_INFINITY;
+  let latestKey = '';
+
+  return (query: string): Promise<SearchDestination[]> => {
+    const normalized = query.trim().replace(/\s+/g, ' ');
+    const key = normalized.toLocaleLowerCase('es-AR');
+    latestKey = key;
+    const cached = cache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.results);
+    }
+    cache.delete(key);
+    const existing = pending.get(key);
+    if (existing) return existing;
+
+    const run = async () => {
+      const wait = Math.max(
+        0,
+        REQUEST_INTERVAL_MS - (Date.now() - lastStartedAt),
+      );
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (key !== latestKey) return [];
+      lastStartedAt = Date.now();
+      const results = await request(normalized);
+      cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, results });
+      if (cache.size > CACHE_LIMIT) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      return results;
+    };
+    const result = run().finally(() => pending.delete(key));
+    pending.set(key, result);
+    return result;
+  };
+}
+
+export const searchPhotonPlaces = createPhotonSearch();
+
+async function requestPhotonPlaces(
   query: string,
 ): Promise<SearchDestination[]> {
-  const params = new URLSearchParams({
-    q: query,
-    bbox: CABA_BBOX,
-    limit: String(REQUEST_LIMIT),
-  });
-  EXCLUDED_TAGS.forEach((tag) => {
-    params.append('osm_tag', tag);
-  });
-  const controller = new AbortController();
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, TIMEOUT_MS);
-  try {
-    const response = await fetch(`${PHOTON_URL}?${params.toString()}`, {
-      signal: controller.signal,
+  return diagnoseSearch('places', async (httpStatus) => {
+    const params = new URLSearchParams({
+      q: query,
+      // El servidor publico no admite lang=es; default conserva nombres locales.
+      // Mantiene nombres locales y estable la prioridad de CABA.
+      lang: 'default',
+      ...CABA_FOCUS,
+      limit: String(REQUEST_LIMIT),
     });
-    if (!response.ok) throw new Error(`Photon ${response.status}`);
-    const body = (await response.json()) as { features?: PhotonFeature[] };
-    return mapPhotonFeatures(body.features ?? [], query);
-  } finally {
-    clearTimeout(timeout);
-  }
+    EXCLUDED_TAGS.forEach((tag) => {
+      params.append('osm_tag', tag);
+    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      controller.abort();
+    }, TIMEOUT_MS);
+    try {
+      const response = await fetch(`${PHOTON_URL}?${params.toString()}`, {
+        signal: controller.signal,
+        // En web el navegador gestiona User-Agent; no intentar sobreescribirlo.
+        headers:
+          Platform.OS === 'web' ? undefined : { 'User-Agent': USER_AGENT },
+      });
+      httpStatus(response.status);
+      if (!response.ok) throw new Error(`Photon ${response.status}`);
+      const body = (await response.json()) as { features?: PhotonFeature[] };
+      return mapPhotonFeatures(body.features ?? [], query);
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
 }
 
 /**
- * Respuesta de Photon → destinos. Sólo lugares con nombre dentro de CABA (el
- * rectángulo también toma parte del conurbano) y sin repetir nombre en el
- * mismo barrio. Las direcciones sueltas, sin nombre, las resuelve Georef. Con
- * `query`, se ordenan por coincidencia de palabras (ver `rankByQuery`) antes
- * de quedarse con los primeros.
+ * Respuesta de Photon → destinos. Conserva lugares fuera de CABA y distingue
+ * homonimos por su ubicacion. Prioriza coincidencia textual, luego CABA y el
+ * orden del proveedor. Las direcciones sin nombre las resuelve Georef.
  */
 export function mapPhotonFeatures(
   features: PhotonFeature[],
@@ -83,18 +146,22 @@ export function mapPhotonFeatures(
 ): SearchDestination[] {
   const seen = new Set<string>();
   const destinations: SearchDestination[] = [];
-  for (const { geometry, properties } of features) {
+  const prioritized = [...features].sort(
+    (a, b) => Number(isInCaba(b.properties)) - Number(isInCaba(a.properties)),
+  );
+  for (const { geometry, properties } of prioritized) {
     const name = properties.name?.trim();
-    if (!name || !isInCaba(properties)) continue;
-    const barrio = isBarrio(properties) ? null : properties.district;
-    const key = `${name}|${barrio ?? ''}`.toLocaleLowerCase('es-AR');
+    const [longitude, latitude] = geometry.coordinates;
+    if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude))
+      continue;
+    const address = placeAddress(properties);
+    const key = `${name}|${address}`.toLocaleLowerCase('es-AR');
     if (seen.has(key)) continue;
     seen.add(key);
-    const [longitude, latitude] = geometry.coordinates;
     destinations.push({
       id: `photon:${properties.osm_type ?? ''}${properties.osm_id ?? key}`,
       name,
-      address: placeAddress(properties),
+      address,
       kind: 'place',
       coordinate: { latitude, longitude },
     });
@@ -163,11 +230,22 @@ function isBarrio(properties: PhotonFeature['properties']): boolean {
   );
 }
 
-/** "Cerrito 628 · San Nicolás", o "Barrio · CABA" para un barrio. */
+/** Incluye ciudad/provincia para distinguir lugares con el mismo nombre. */
 function placeAddress(properties: PhotonFeature['properties']): string {
-  if (isBarrio(properties)) return 'Barrio · CABA';
   const street = [properties.street, properties.housenumber]
     .filter(Boolean)
     .join(' ');
-  return [street, properties.district ?? 'CABA'].filter(Boolean).join(' · ');
+  const context = isInCaba(properties)
+    ? [isBarrio(properties) ? null : properties.district, 'CABA']
+    : [
+        properties.district,
+        properties.city ?? properties.county,
+        properties.state,
+        properties.country,
+      ];
+  return [
+    ...new Set(
+      [isBarrio(properties) ? 'Barrio' : street, ...context].filter(Boolean),
+    ),
+  ].join(' · ');
 }

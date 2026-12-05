@@ -24,6 +24,7 @@ describe('searchDestinationSuggestions', () => {
     const result = await searchDestinationSuggestions('gar', 't');
     expect(result.addresses).toEqual([]);
     expect(result.parkings).toHaveLength(1);
+    expect(result.failedProviders).toEqual(['addresses']);
   });
 
   it('muestra las direcciones aunque falle la búsqueda de estacionamientos', async () => {
@@ -43,6 +44,19 @@ describe('searchDestinationSuggestions', () => {
     const result = await searchDestinationSuggestions('teatro', 't');
     expect(result.places).toEqual([place]);
     expect(result.addresses).toEqual([]);
+    expect(result.failedProviders).toEqual(['addresses', 'parkings']);
+  });
+
+  it('no confunde un fallo de lugares con una busqueda completa sin resultados', async () => {
+    vi.mocked(searchPhotonPlaces).mockRejectedValue(new Error('unavailable'));
+    vi.mocked(searchGeorefAddresses).mockResolvedValue([]);
+    vi.mocked(searchParkingsByName).mockResolvedValue([]);
+    expect(await searchDestinationSuggestions('Obelisco', 't')).toEqual({
+      places: [],
+      addresses: [],
+      parkings: [],
+      failedProviders: ['places'],
+    });
   });
 
   it('propaga el error si fallan las tres', async () => {
