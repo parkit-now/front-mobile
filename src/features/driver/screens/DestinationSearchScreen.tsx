@@ -64,6 +64,12 @@ export function DestinationSearchScreen({ navigation }: Props) {
         parkingFromDevice(parking, device.location?.coordinate ?? null),
       )
     : [];
+  // Si un proveedor falla pero los otros trajeron opciones, se muestran sin
+  // el aviso: el conductor ya tiene qué elegir. El aviso (con Reintentar)
+  // queda para cuando no hay ningún resultado.
+  const hasResults =
+    showingResults && (rows.length > 0 || visibleParkings.length > 0);
+  const showIncompleteNotice = incomplete && !hasResults;
 
   function selectParking(parking: ParkingLot) {
     Keyboard.dismiss();
@@ -154,7 +160,7 @@ export function DestinationSearchScreen({ navigation }: Props) {
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
               <>
-                {incomplete ? (
+                {showIncompleteNotice ? (
                   <View style={styles.errorState} accessibilityRole="alert">
                     <Text style={styles.errorTitle}>Búsqueda incompleta</Text>
                     <Text style={styles.errorCopy}>
