@@ -357,7 +357,29 @@ describe('DestinationSearchScreen', () => {
     expect(screen.getByText('Buscar en el mapa')).toBeTruthy();
   });
 
-  it('conserva los resultados parciales durante el reintento y abre el lugar recuperado', async () => {
+  it('no muestra el aviso si un proveedor falla pero hay resultados', async () => {
+    const fiuba = destination({
+      id: 'fiuba',
+      name: 'UBA Facultad de Ingeniería',
+      kind: 'place',
+    });
+    destinations.searchDestinationSuggestions.mockResolvedValue({
+      places: [fiuba],
+      addresses: [],
+      parkings: [],
+      failedProviders: ['addresses'],
+    });
+    renderSearch();
+    typeQuery('Facultad de Ingeniería');
+    fireEvent.click(await screen.findByText('UBA Facultad de Ingeniería'));
+    expect(screen.queryByText('Búsqueda incompleta')).toBeNull();
+    expect(screen.queryByText('No pudimos consultar: direcciones.')).toBeNull();
+    expect(navigation.navigate).toHaveBeenCalledWith('MapResults', {
+      destination: fiuba,
+    });
+  });
+
+  it('reintenta desde el aviso cuando no hubo resultados y abre el lugar recuperado', async () => {
     let complete!: (value: unknown) => void;
     const place = destination({
       id: 'obelisco',
@@ -367,7 +389,7 @@ describe('DestinationSearchScreen', () => {
     destinations.searchDestinationSuggestions
       .mockResolvedValueOnce({
         places: [],
-        addresses: [destination()],
+        addresses: [],
         parkings: [],
         failedProviders: ['places'],
       })
@@ -381,7 +403,6 @@ describe('DestinationSearchScreen', () => {
     typeQuery('Obelisco');
     await screen.findByText('Búsqueda incompleta');
     fireEvent.click(screen.getByText('Reintentar'));
-    expect(screen.getByText('Av. Corrientes 1234')).toBeTruthy();
     await waitFor(() => expect(complete).toBeTypeOf('function'));
     complete({
       places: [place],
