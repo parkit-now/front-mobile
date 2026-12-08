@@ -16,6 +16,8 @@ import type { SearchDestination } from '../discovery';
 import type { ParkingLot } from '../mock';
 import { useDriverData } from '../hooks/useDriverData';
 import { useRecentDestinations } from '../hooks/useRecentDestinations';
+import { parkingFromDevice } from '../geo';
+import { useDeviceLocation } from '../hooks/useDeviceLocation';
 import { useCurrentLocation } from '../hooks/useCurrentLocation';
 import { useDestinationSearch } from '../hooks/useDestinationSearch';
 import type { DiscoveryStackParamList } from '../navigation';
@@ -32,6 +34,7 @@ export function DestinationSearchScreen({ navigation }: Props) {
   const [query, setQuery] = useState('');
   const inputRef = useRef<TextInput>(null);
   const currentLocation = useCurrentLocation();
+  const device = useDeviceLocation();
   const { accessToken } = useDriverData();
   const { recents, remember } = useRecentDestinations();
   const search = useDestinationSearch(query, accessToken);
@@ -56,7 +59,11 @@ export function DestinationSearchScreen({ navigation }: Props) {
     addresses: search.results,
     recents,
   });
-  const visibleParkings = showingResults ? search.parkings : [];
+  const visibleParkings = showingResults
+    ? search.parkings.map((parking) =>
+        parkingFromDevice(parking, device.location?.coordinate ?? null),
+      )
+    : [];
 
   function selectParking(parking: ParkingLot) {
     Keyboard.dismiss();
@@ -85,7 +92,10 @@ export function DestinationSearchScreen({ navigation }: Props) {
 
   async function selectCurrentLocation() {
     const destination = await currentLocation.request();
-    if (destination) selectDestination(destination);
+    if (destination) {
+      device.adopt(destination);
+      selectDestination(destination);
+    }
   }
 
   return (

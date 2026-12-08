@@ -2,6 +2,7 @@ import type { components } from '../../../generated/api-types';
 import { apiRequest } from '../../../lib/api/client';
 import type { ParkingLot, ParkingSchedule } from '../mock';
 import { reservationPriceLabel } from '../reservationPricing';
+import { formatDrivingTime } from '../geo';
 
 type NearbyDto = components['schemas']['DriverNearbyParkingDto'];
 type DetailDto = components['schemas']['DriverParkingDetailDto'];
@@ -103,7 +104,7 @@ function mapParking(row: NearbyDto | DetailDto | SearchDto): ParkingLot {
       ? displayAddress(row.address)
       : 'Dirección no informada',
     distance: formatDistance(distanceMeters),
-    eta: `${Math.max(1, Math.round(distanceMeters / 75))} min`,
+    eta: formatDrivingTime(distanceMeters),
     priceLabel: row.acceptsReservations
       ? hourlyPriceArs > 0
         ? reservationPriceLabel(hourlyPriceArs)

@@ -1,3 +1,4 @@
+import { markerPriceLabel } from './reservationPricing';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,6 +7,50 @@ import {
   reservationPriceLabel,
   reservationRateSummary,
 } from './reservationPricing';
+
+describe('etiqueta del marcador', () => {
+  it('sin categoría resuelta ofrece todas las tarifas, sin elegir una', () => {
+    expect(
+      markerPriceLabel({
+        acceptsReservations: true,
+        hourlyPriceArs: 0,
+        resolvedVehicleCategory: null,
+      }),
+    ).toBe('Ver tarifas');
+    expect(
+      markerPriceLabel({
+        acceptsReservations: true,
+        hourlyPriceArs: 1500,
+        resolvedVehicleCategory: null,
+      }),
+    ).toBe('Ver tarifas');
+  });
+  it('con modelo clasificado muestra la primera hora, incluso importes largos', () => {
+    expect(
+      markerPriceLabel({
+        acceptsReservations: true,
+        hourlyPriceArs: 1500,
+        resolvedVehicleCategory: 'car',
+      }),
+    ).toBe('$1.500');
+    expect(
+      markerPriceLabel({
+        acceptsReservations: true,
+        hourlyPriceArs: 1234567.89,
+        resolvedVehicleCategory: 'suv',
+      }),
+    ).toBe('$1.234.567,89');
+  });
+  it('sin reservas o con categoría pausada no publica un precio viejo', () => {
+    expect(
+      markerPriceLabel({
+        acceptsReservations: false,
+        hourlyPriceArs: 1500,
+        resolvedVehicleCategory: 'car',
+      }),
+    ).toBe('Sin reservas');
+  });
+});
 
 describe('reservationPricing', () => {
   it('formatea pesos con separador de miles y hasta dos decimales', () => {

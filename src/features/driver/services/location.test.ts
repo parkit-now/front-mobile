@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getLocationIfGranted, requestCurrentLocation } from './location';
+import {
+  getLocationIfGranted,
+  requestCurrentLocation,
+  watchDeviceLocation,
+} from './location';
 
 const Location = vi.hoisted(() => ({
   PermissionStatus: { GRANTED: 'granted', DENIED: 'denied' },
@@ -9,11 +13,73 @@ const Location = vi.hoisted(() => ({
   hasServicesEnabledAsync: vi.fn(),
   getCurrentPositionAsync: vi.fn(),
   getLastKnownPositionAsync: vi.fn(),
+  watchPositionAsync: vi.fn(),
 }));
 
 vi.mock('expo-location', () => Location);
 
 const POSITION = { coords: { latitude: -34.6, longitude: -58.4 } };
+
+describe('seguimiento de ubicación', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    Location.getForegroundPermissionsAsync.mockResolvedValue({
+      status: 'granted',
+    });
+    Location.hasServicesEnabledAsync.mockResolvedValue(true);
+    Location.getCurrentPositionAsync.mockResolvedValue(POSITION);
+    Location.watchPositionAsync.mockResolvedValue({ remove: vi.fn() });
+  });
+  afterEach(() => vi.useRealTimers());
+  it('no solicita permisos y no inicia seguimiento si están denegados', async () => {
+    Location.getForegroundPermissionsAsync.mockResolvedValue({
+      status: 'denied',
+      canAskAgain: true,
+    });
+    const failure = vi.fn();
+    const stop = await watchDeviceLocation(vi.fn(), failure);
+    expect(failure).toHaveBeenCalledWith({
+      kind: 'permission-denied',
+      canAskAgain: true,
+    });
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    expect(Location.watchPositionAsync).not.toHaveBeenCalled();
+    stop();
+  });
+  it('publica movimientos, vence posiciones viejas y libera el seguimiento', async () => {
+    const remove = vi.fn();
+    Location.watchPositionAsync.mockResolvedValue({ remove });
+    const publish = vi.fn();
+    const failure = vi.fn();
+    const stop = await watchDeviceLocation(publish, failure);
+    expect(publish).toHaveBeenCalledTimes(1);
+    const onPosition = Location.watchPositionAsync.mock.calls[0][1] as (
+      position: typeof POSITION,
+    ) => void;
+    onPosition({ coords: { latitude: -34.7, longitude: -58.5 } });
+    expect(publish).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(failure).toHaveBeenCalledWith({
+      kind: 'unavailable',
+      canAskAgain: true,
+    });
+    stop();
+    expect(remove).toHaveBeenCalledOnce();
+  });
+  it('informa GPS apagado sin usar una ubicación anterior', async () => {
+    Location.hasServicesEnabledAsync.mockResolvedValue(false);
+    const publish = vi.fn();
+    const failure = vi.fn();
+    await watchDeviceLocation(publish, failure);
+    expect(publish).not.toHaveBeenCalled();
+    expect(failure).toHaveBeenCalledWith({
+      kind: 'services-disabled',
+      canAskAgain: false,
+    });
+    expect(Location.watchPositionAsync).not.toHaveBeenCalled();
+  });
+});
 
 describe('getLocationIfGranted', () => {
   beforeEach(() => {

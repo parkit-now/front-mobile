@@ -27,7 +27,13 @@ import {
   isSearchedDestination,
   type SearchDestination,
 } from '../discovery';
-import { calculateDistanceMeters, type Coordinate } from '../geo';
+import {
+  calculateDistanceMeters,
+  parkingFromDevice,
+  drivingEstimate,
+  type Coordinate,
+} from '../geo';
+import { useDeviceLocation } from '../hooks/useDeviceLocation';
 import { useCurrentLocation } from '../hooks/useCurrentLocation';
 import { useDriverData } from '../hooks/useDriverData';
 import { useNearbyParkings } from '../hooks/useNearbyParkings';
@@ -58,6 +64,7 @@ type Props = NativeStackScreenProps<DiscoveryStackParamList, 'MapResults'>;
  */
 export function MapResultsScreen({ navigation, route }: Props) {
   const currentLocation = useCurrentLocation();
+  const device = useDeviceLocation();
   const startLocation = useStartLocation();
   // Ubicación pedida con el botón del mapa; pisa a la de arranque.
   const [locatedAt, setLocatedAt] = useState<SearchDestination | null>(null);
@@ -72,6 +79,7 @@ export function MapResultsScreen({ navigation, route }: Props) {
   async function locate() {
     const location = await currentLocation.request();
     if (!location) return;
+    device.adopt(location);
     setLocatedAt(location);
     setRecenterCount((count) => count + 1);
     navigation.setParams({ destination: undefined });
@@ -87,6 +95,7 @@ export function MapResultsScreen({ navigation, route }: Props) {
     <FloatingLayerHost>
       <DiscoveryMap
         key={`${focus?.id ?? 'home'}:${recenterCount}`}
+        deviceCoordinate={device.location?.coordinate ?? null}
         focus={focus}
         searched={searched}
         locating={currentLocation.pending}
@@ -97,6 +106,11 @@ export function MapResultsScreen({ navigation, route }: Props) {
         onBack={navigation.goBack}
         onLocate={() => {
           void locate();
+        }}
+        onActivateLocation={() => {
+          void currentLocation.request().then((location) => {
+            if (location) device.adopt(location);
+          });
         }}
         onOpenParking={(parking) => {
           navigation.navigate('ParkingDetails', { parking });
@@ -121,6 +135,7 @@ const SEARCH_AREA_MIN_DISTANCE_METERS = 300;
 const LOCATE_BUTTON_OFFSET = 60;
 
 type DiscoveryMapProps = {
+  deviceCoordinate: Coordinate | null;
   focus: SearchDestination | null;
   searched: boolean;
   locating: boolean;
@@ -128,11 +143,13 @@ type DiscoveryMapProps = {
   onBack: () => void;
   onLocate: () => void;
   onOpenParking: (parking: ParkingLot) => void;
+  onActivateLocation: () => void;
 };
 
 // Cada destino (o recentrado) monta un mapa nuevo: el centro de búsqueda, la
 // selección y los filtros arrancan de cero.
 function DiscoveryMap({
+  deviceCoordinate,
   focus,
   searched,
   locating,
@@ -140,6 +157,7 @@ function DiscoveryMap({
   onBack,
   onLocate,
   onOpenParking,
+  onActivateLocation,
 }: DiscoveryMapProps) {
   const insets = useSafeAreaInsets();
   const { showToast } = useToast();
@@ -184,7 +202,13 @@ function DiscoveryMap({
   }));
   const nearby = useNearbyParkings(searchCenter, accessToken);
   const showingNearest = false;
-  const discoveredParkingLots = nearby.parkings;
+  const discoveredParkingLots = useMemo(
+    () =>
+      nearby.parkings.map((parking) =>
+        parkingFromDevice(parking, deviceCoordinate),
+      ),
+    [nearby.parkings, deviceCoordinate],
+  );
   // El filtro de precio trabaja sobre las cocheras ya filtradas por
   // disponibilidad, para que el conteo en vivo del slider sea real.
   const priceCandidates = useMemo(
@@ -430,6 +454,17 @@ function DiscoveryMap({
         >
           {selectedParking ? (
             <>
+              {!deviceCoordinate ? (
+                <Pressable
+                  onPress={onActivateLocation}
+                  disabled={locating}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.resetText}>
+                    {locating ? 'Buscando ubicación…' : 'Activar ubicación'}
+                  </Text>
+                </Pressable>
+              ) : null}
               <ParkingPreview
                 parking={selectedParking}
                 parkingCount={parkingLots.length}
@@ -470,7 +505,7 @@ function DiscoveryMap({
                             {parking.name}
                           </Text>
                           <Text style={styles.otherResultMeta}>
-                            {parking.distance} · {parking.eta} caminando
+                            {drivingEstimate(parking)}
                           </Text>
                         </View>
                         <View style={styles.otherResultPrice}>
@@ -632,9 +667,7 @@ function ParkingPreview({
           <Text style={styles.parkingAddress} numberOfLines={1}>
             {parking.address}
           </Text>
-          <Text style={styles.parkingDistance}>
-            {parking.distance} · {parking.eta} caminando
-          </Text>
+          <Text style={styles.parkingDistance}>{drivingEstimate(parking)}</Text>
         </View>
         <View style={styles.parkingPrice}>
           <Text style={styles.priceValue}>{parking.priceLabel}</Text>

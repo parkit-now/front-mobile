@@ -33,10 +33,53 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
+/** Foreground-only tracking. Old readings expire instead of becoming a fake current location. */
+export async function watchDeviceLocation(
+  onPosition: (position: SearchDestination) => void,
+  onIssue: (issue: LocationIssue) => void,
+): Promise<() => void> {
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  const publish = (coords: { latitude: number; longitude: number }) => {
+    onPosition(toCurrentLocationDestination(coords));
+    clearTimeout(expiry);
+    expiry = setTimeout(
+      () => onIssue({ kind: 'unavailable', canAskAgain: true }),
+      90_000,
+    );
+  };
+  try {
+    const initial = await requestCurrentLocation(false);
+    if (!initial.destination) {
+      onIssue(initial.issue);
+      return () => {};
+    }
+    publish(initial.destination.coordinate);
+    const subscription = await Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.Balanced,
+        timeInterval: 10_000,
+        distanceInterval: 0,
+      },
+      (position) => publish(position.coords),
+      () => {
+        clearTimeout(expiry);
+        onIssue({ kind: 'unavailable', canAskAgain: true });
+      },
+    );
+    return () => {
+      subscription.remove();
+      clearTimeout(expiry);
+    };
+  } catch {
+    clearTimeout(expiry);
+    onIssue({ kind: 'unavailable', canAskAgain: true });
+    return () => {};
+  }
+}
+
 /**
  * Ubicación del conductor SIN pedir permiso: sólo responde si ya lo otorgó
- * antes. La usa el mapa de inicio para centrarse sin mostrar un diálogo al
- * abrir la app.
+ * antes. La usa el mapa de inicio para centrarse sin mostrar un diálogo.
  */
 export async function getLocationIfGranted(): Promise<SearchDestination | null> {
   try {
@@ -49,9 +92,13 @@ export async function getLocationIfGranted(): Promise<SearchDestination | null> 
   }
 }
 
-export async function requestCurrentLocation(): Promise<CurrentLocationResult> {
+export async function requestCurrentLocation(
+  askPermission = true,
+): Promise<CurrentLocationResult> {
   try {
-    const permission = await Location.requestForegroundPermissionsAsync();
+    const permission = await (askPermission
+      ? Location.requestForegroundPermissionsAsync()
+      : Location.getForegroundPermissionsAsync());
     if (permission.status !== Location.PermissionStatus.GRANTED) {
       return {
         destination: null,
@@ -78,7 +125,7 @@ export async function requestCurrentLocation(): Promise<CurrentLocationResult> {
           accuracy: Location.Accuracy.Balanced,
         }),
         LOCATION_TIMEOUT_MS,
-      )) ?? (await Location.getLastKnownPositionAsync());
+      )) ?? (await Location.getLastKnownPositionAsync({ maxAge: 60_000 }));
     if (!position) {
       return {
         destination: null,

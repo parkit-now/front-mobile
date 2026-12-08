@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../lib/api/client';
 import { makeDriverData, makeVehicle } from '../../../test/driverData';
 import { navigation, resetNavigation } from '../../../test/navigation';
@@ -59,12 +59,37 @@ function renderDetails(routeParking: ParkingLot = parking) {
 }
 
 describe('ParkingDetailsScreen', () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     resetNavigation();
     driver.fetchParkingDetail.mockReset();
     driver.fetchParkingQuote.mockReset();
     driver.fetchParkingQuote.mockResolvedValue(QUOTE);
     state.data = makeDriverData({ vehicles: [makeVehicle()] });
+  });
+
+  it('actualizar las plazas no cierra ni vuelve a cotizar el formulario abierto', async () => {
+    vi.useFakeTimers();
+    driver.fetchParkingDetail.mockResolvedValue(parking);
+    renderDetails();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByText('Reservar ahora'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const quoteCalls = driver.fetchParkingQuote.mock.calls.length;
+    expect(screen.getByText('Confirmar reserva')).toBeTruthy();
+    driver.fetchParkingDetail.mockResolvedValue({
+      ...parking,
+      availableSpots: 20,
+    });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(driver.fetchParkingDetail).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Confirmar reserva')).toBeTruthy();
+    expect(driver.fetchParkingQuote).toHaveBeenCalledTimes(quoteCalls);
+    expect(screen.getByText('Plazas disponibles')).toBeTruthy();
   });
 
   it('muestra los datos de la ruta mientras carga el detalle', () => {
@@ -80,7 +105,11 @@ describe('ParkingDetailsScreen', () => {
     renderDetails();
 
     expect(await screen.findByText('Abierto ahora')).toBeTruthy();
-    expect(screen.getByText('Reservable')).toBeTruthy();
+    expect(screen.getByText('Precios')).toBeTruthy();
+    expect(screen.queryByText('Reservable')).toBeNull();
+    expect(screen.queryByText('Aprox. en línea recta')).toBeNull();
+    expect(screen.queryByText('Actualización cada 30 s')).toBeNull();
+    expect(screen.getByTestId('availability-indicator')).toBeTruthy();
     expect(driver.fetchParkingDetail).toHaveBeenCalledWith(
       'p-1',
       'token',
@@ -159,7 +188,8 @@ describe('ParkingDetailsScreen', () => {
     driver.fetchParkingDetail.mockResolvedValue(parking);
     renderDetails();
 
-    expect(await screen.findByText('Reservable')).toBeTruthy();
+    expect(await screen.findByText('Abierto ahora')).toBeTruthy();
+    expect(screen.getByText('Precios')).toBeTruthy();
     expect(screen.getByText('Reserva')).toBeTruthy();
     expect(screen.getByText('$1.500')).toBeTruthy();
     expect(screen.getByText('1ª hora')).toBeTruthy();

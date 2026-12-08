@@ -52,7 +52,7 @@ describe('servicios del conductor', () => {
     expect(parking).toMatchObject({
       address: 'Bartolome Mitre 2500',
       distance: '450 m',
-      eta: '6 min',
+      eta: '1 min',
       priceLabel: '$1.500',
       hourlyPriceArs: 1500,
       fractionPriceArs: 125,

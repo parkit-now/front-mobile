@@ -110,6 +110,15 @@ cocheras sin necesidad de buscar.
 - Boton `Buscar en esta zona` despues de mover la camara.
 - No consultar la API continuamente durante cada gesto del mapa.
 
+## Estimacion de tiempo en vehiculo
+
+Las tarjetas muestran minutos aproximados en vehiculo desde la ubicacion del
+telefono. El calculo local usa la distancia geodesica y un parametro de
+25 km/h; es una heuristica de presentacion, no una velocidad medida ni un
+tiempo de ruta. No contempla calles, sentidos de circulacion ni transito.
+El texto mantiene la aclaracion "aprox.". La navegacion real sigue delegada
+en la aplicacion externa de mapas.
+
 ## Alcance funcional
 
 ### Incluido

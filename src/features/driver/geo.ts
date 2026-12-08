@@ -8,7 +8,7 @@ export type Coordinate = {
 export type DiscoveredParkingLot = ParkingLot & {
   distanceMeters: number;
   distanceLabel: string;
-  walkingTimeLabel: string;
+  drivingTimeLabel: string;
 };
 
 export type ParkingDiscovery = {
@@ -17,7 +17,17 @@ export type ParkingDiscovery = {
 };
 
 const EARTH_RADIUS_METERS = 6_371_000;
-const WALKING_METERS_PER_MINUTE = 75;
+// Display heuristic, not a routed ETA or a measured traffic speed.
+const DRIVING_ESTIMATE_KMH = 25;
+
+export function formatDrivingTime(distanceMeters: number): string {
+  if (!Number.isFinite(distanceMeters) || distanceMeters < 0) return '';
+  const minutes = Math.max(
+    1,
+    Math.round((distanceMeters / 1000 / DRIVING_ESTIMATE_KMH) * 60),
+  );
+  return `${minutes} min`;
+}
 
 export function discoverParkingLots(
   parkingLots: ParkingLot[],
@@ -33,7 +43,7 @@ export function discoverParkingLots(
         ...parking,
         distanceMeters,
         distanceLabel: formatDistance(distanceMeters),
-        walkingTimeLabel: `${Math.max(1, Math.round(distanceMeters / WALKING_METERS_PER_MINUTE))} min caminando`,
+        drivingTimeLabel: `${formatDrivingTime(distanceMeters)} aprox. en vehículo`,
       };
     })
     .sort((left, right) => left.distanceMeters - right.distanceMeters);
@@ -65,7 +75,29 @@ export function calculateDistanceMeters(
   );
 }
 
-function formatDistance(distanceMeters: number): string {
+/** Display metrics only: never changes the discovery radius or result order. */
+export function parkingFromDevice(
+  parking: ParkingLot,
+  origin: Coordinate | null,
+): ParkingLot {
+  if (!origin) return { ...parking, distance: '', eta: '' };
+  const meters = Math.round(
+    calculateDistanceMeters(origin, parking.coordinate),
+  );
+  return {
+    ...parking,
+    distance: formatDistance(meters),
+    eta: formatDrivingTime(meters),
+  };
+}
+
+export function drivingEstimate(parking: ParkingLot): string {
+  return parking.distance
+    ? `${parking.distance} · ${parking.eta} aprox. en vehículo`
+    : 'Distancia no disponible';
+}
+
+export function formatDistance(distanceMeters: number): string {
   if (distanceMeters < 1000) return `${distanceMeters} m`;
   return `${(distanceMeters / 1000).toLocaleString('es-AR', {
     maximumFractionDigits: 1,
