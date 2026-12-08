@@ -101,6 +101,21 @@ describe('ParkingDetailsScreen', () => {
     expect(await screen.findByText('Cerrado ahora')).toBeTruthy();
     expect(screen.getByText('Sin reserva anticipada')).toBeTruthy();
     expect(screen.getByText(/no está tomando reservas/)).toBeTruthy();
+    expect(screen.queryByText('1ª hora')).toBeNull();
+  });
+
+  it('muestra la tarifa de reservas como primera hora más fracción', async () => {
+    driver.fetchParkingDetail.mockResolvedValue(parking);
+    renderDetails();
+
+    expect(await screen.findByText('Reservable')).toBeTruthy();
+    expect(screen.getByText('Reserva')).toBeTruthy();
+    expect(screen.getByText('$1.500')).toBeTruthy();
+    expect(screen.getByText('1ª hora')).toBeTruthy();
+    expect(
+      screen.getByText('Primera hora $1.500 · después $125 cada 5 min'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/\/h/)).toBeNull();
   });
 
   it('cotiza, crea la reserva y la abre', async () => {
@@ -114,6 +129,9 @@ describe('ParkingDetailsScreen', () => {
 
     fireEvent.click(await screen.findByText('Reservar ahora'));
     expect(screen.getByText('Confirmar reserva')).toBeTruthy();
+    expect(
+      await screen.findByText('Primera hora $1.500 · después $750 cada 5 min'),
+    ).toBeTruthy();
     fireEvent.click(await screen.findByText('Reservar y pagar $3.000'));
 
     await waitFor(() =>

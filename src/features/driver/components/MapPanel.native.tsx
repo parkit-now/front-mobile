@@ -7,6 +7,10 @@ import MapView, {
   type Region,
 } from 'react-native-maps';
 import { availabilityLabel, availabilityLevel } from '../availability';
+import {
+  reservationPriceAccessibility,
+  reservationPriceLabel,
+} from '../reservationPricing';
 import { availabilityColors, driverColors } from '../theme';
 import { DriverIcon } from './DriverIcon';
 import type { MapPanelProps } from './MapPanel.types';
@@ -180,7 +184,7 @@ export function MapPanel({
               }}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${parking.name}, ${parking.priceLabel}, ${availabilityLabel(parking.availableSpots)}`}
+              accessibilityLabel={`${parking.name}, ${reservationPriceAccessibility(parking.hourlyPriceArs)}, ${availabilityLabel(parking.availableSpots)}`}
             >
               {/* Pin de precio con el color de la disponibilidad: píldora +
                   colita que apunta a la ubicación (anchor abajo al centro). */}
@@ -285,9 +289,8 @@ const styles = StyleSheet.create({
   },
 });
 
-// "$1.800" — sin "/h" para que el pin sea compacto.
+// "$1.800": la primera hora de reserva, sin unidad para que el pin sea
+// compacto (la unidad se ve en la tarjeta y en el detalle).
 function formatMarkerPrice(hourlyPriceArs: number): string {
-  return hourlyPriceArs > 0
-    ? `$${hourlyPriceArs.toLocaleString('es-AR')}`
-    : 'Sin tarifa';
+  return reservationPriceLabel(hourlyPriceArs);
 }
