@@ -19,6 +19,7 @@ import { StatusPill } from '../components/StatusPill';
 import { acceptedCategoriesLabel, unacceptedVehicleNotice } from '../vehicles';
 import { weeklySchedule } from '../schedules';
 import { fetchParkingQuote } from '../services/driver';
+import { FIRST_HOUR_UNIT, reservationRateSummary } from '../reservationPricing';
 import {
   availabilityColors,
   driverColors,
@@ -46,6 +47,9 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
         eta: routeParking.eta,
       }
     : routeParking;
+  // Sólo hay precio que mostrar si la playa toma reservas con tarifa cargada.
+  const hasReservationPrice =
+    parking.acceptsReservations && parking.hourlyPriceArs > 0;
   const quoteReservation = useCallback(
     (input: { entryAt: string; exitAt: string }) =>
       fetchParkingQuote(
@@ -95,7 +99,14 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
         </View>
 
         <View style={styles.summary}>
-          <SummaryValue label="Precio" value={parking.priceLabel} />
+          {/* Es la tarifa de RESERVAS: la de caja depende del vehículo y la
+              app no la conoce. Se aclara que es la primera hora porque
+              después se cobra por fracción. */}
+          <SummaryValue
+            label="Reserva"
+            value={hasReservationPrice ? parking.priceLabel : '—'}
+            hint={hasReservationPrice ? FIRST_HOUR_UNIT : undefined}
+          />
           <SummaryValue label="Distancia" value={parking.distance} />
           <SummaryValue
             label="Disponibles"
@@ -176,8 +187,10 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
           {parking.acceptsReservations ? (
             <>
               <Text style={styles.reservationLine}>
-                Reserva desde ${parking.hourlyPriceArs.toLocaleString('es-AR')}
-                /h
+                {reservationRateSummary(
+                  parking.hourlyPriceArs,
+                  parking.fractionPriceArs,
+                )}
               </Text>
               {parking.reservationVehicleCategories.length > 0 ? (
                 <Text style={styles.reservationLine}>
@@ -299,11 +312,21 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
   );
 }
 
-function SummaryValue({ label, value }: { label: string; value: string }) {
+function SummaryValue({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  /** Unidad o aclaración chica debajo del valor ("1ª hora"). */
+  hint?: string;
+}) {
   return (
     <View style={styles.summaryValue}>
       <Text style={styles.summaryLabel}>{label}</Text>
       <Text style={styles.summaryText}>{value}</Text>
+      {hint ? <Text style={styles.summaryHint}>{hint}</Text> : null}
     </View>
   );
 }
@@ -387,6 +410,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   summaryLabel: { color: driverColors.textMuted, fontSize: 11 },
+  summaryHint: { color: driverColors.textMuted, fontSize: 11 },
   summaryText: {
     color: driverColors.text,
     fontSize: 16,

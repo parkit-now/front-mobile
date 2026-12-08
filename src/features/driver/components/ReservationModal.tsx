@@ -25,6 +25,7 @@ import { newReservationId } from '../services/reservations';
 import { driverColors, driverRadius, driverSpacing } from '../theme';
 import { useDriverData } from '../hooks/useDriverData';
 import { formatArs, policyText } from '../reservationStatus';
+import { reservationRateSummary } from '../reservationPricing';
 import {
   acceptedVehicles,
   describeVehicle,
@@ -449,8 +450,10 @@ export function ReservationModal({
                       ${quote.totalArs.toLocaleString('es-AR')}
                     </Text>
                     <Text style={styles.quoteDetail}>
-                      Tarifa de reservas · $
-                      {quote.rate.hourPriceArs.toLocaleString('es-AR')} por hora
+                      {reservationRateSummary(
+                        quote.rate.hourPriceArs,
+                        quote.rate.fractionPriceArs,
+                      )}
                     </Text>
                   </>
                 ) : (

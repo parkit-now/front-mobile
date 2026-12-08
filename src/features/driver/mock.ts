@@ -34,10 +34,14 @@ export type ParkingLot = {
   address: string;
   distance: string;
   eta: string;
+  /** Precio compacto de la primera hora de reserva, o "Sin reservas". */
   priceLabel: string;
-  // Hora de la tarifa de reservas de la playa, igual para cualquier vehículo.
-  // 0 si la playa no toma reservas.
+  // Primera hora de la tarifa de reservas de la playa, igual para cualquier
+  // vehículo. 0 si la playa no toma reservas.
   hourlyPriceArs: number;
+  // Fracción de 5 minutos que se cobra después de la primera hora. 0 si la
+  // playa no toma reservas.
+  fractionPriceArs: number;
   rating: string;
   availableSpots: number | null;
   // Capacidad total del estacionamiento (settings.capacity.total).
@@ -131,8 +135,9 @@ export const PARKING_LOTS: ParkingLot[] = [
     address: 'Av. Rivadavia 2850',
     distance: '650 m',
     eta: '4 min',
-    priceLabel: '$1.800/h',
+    priceLabel: '$1.800',
     hourlyPriceArs: 1800,
+    fractionPriceArs: 150,
     rating: '4.8',
     availableSpots: 12,
     totalSpots: 20,
@@ -153,8 +158,9 @@ export const PARKING_LOTS: ParkingLot[] = [
     address: 'Mendoza 1712',
     distance: '1,4 km',
     eta: '8 min',
-    priceLabel: '$2.100/h',
+    priceLabel: '$2.100',
     hourlyPriceArs: 2100,
+    fractionPriceArs: 175,
     rating: '4.7',
     availableSpots: 7,
     totalSpots: 25,
@@ -175,8 +181,9 @@ export const PARKING_LOTS: ParkingLot[] = [
     address: 'Tte. Gral. Perón 820',
     distance: '2,1 km',
     eta: '12 min',
-    priceLabel: '$2.400/h',
+    priceLabel: '$2.400',
     hourlyPriceArs: 2400,
+    fractionPriceArs: 200,
     rating: '4.6',
     availableSpots: 4,
     totalSpots: 30,
@@ -197,8 +204,9 @@ export const PARKING_LOTS: ParkingLot[] = [
     address: 'Gascón 520',
     distance: '300 m',
     eta: '4 min',
-    priceLabel: '$1.900/h',
+    priceLabel: '$1.900',
     hourlyPriceArs: 1900,
+    fractionPriceArs: 158.33,
     rating: '4.5',
     availableSpots: 18,
     totalSpots: 24,
@@ -219,8 +227,9 @@ export const PARKING_LOTS: ParkingLot[] = [
     address: 'Gorriti 4850',
     distance: '200 m',
     eta: '3 min',
-    priceLabel: '$2.600/h',
+    priceLabel: '$2.600',
     hourlyPriceArs: 2600,
+    fractionPriceArs: 216.67,
     rating: '4.7',
     availableSpots: 1,
     totalSpots: 30,
@@ -241,8 +250,9 @@ export const PARKING_LOTS: ParkingLot[] = [
     address: 'Av. Pueyrredón 1850',
     distance: '900 m',
     eta: '11 min',
-    priceLabel: '$2.900/h',
+    priceLabel: '$2.900',
     hourlyPriceArs: 2900,
+    fractionPriceArs: 241.67,
     rating: '4.8',
     availableSpots: 9,
     totalSpots: 30,

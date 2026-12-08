@@ -23,6 +23,7 @@ function row(overrides: Record<string, unknown> = {}) {
     acceptsReservations: true,
     openNow: true,
     reservationHourPriceArs: 1500,
+    reservationFractionPriceArs: 125,
     distanceMeters: 450,
     ...overrides,
   };
@@ -50,7 +51,9 @@ describe('servicios del conductor', () => {
       address: 'Bartolome Mitre 2500',
       distance: '450 m',
       eta: '6 min',
-      priceLabel: '$1.500/h',
+      priceLabel: '$1.500',
+      hourlyPriceArs: 1500,
+      fractionPriceArs: 125,
       services: ['Reserva anticipada'],
       openUntil: 'Abierto ahora',
       reservationMaxDaysAhead: 7,
@@ -65,6 +68,7 @@ describe('servicios del conductor', () => {
       row({
         address: null,
         reservationHourPriceArs: null,
+        reservationFractionPriceArs: null,
         acceptsReservations: false,
         openNow: null,
         distanceMeters: 2350,
@@ -78,8 +82,9 @@ describe('servicios del conductor', () => {
 
     expect(parking).toMatchObject({
       address: 'Dirección no informada',
-      priceLabel: 'Sin tarifa',
+      priceLabel: 'Sin reservas',
       hourlyPriceArs: 0,
+      fractionPriceArs: 0,
       services: [],
       openUntil: 'Horario no informado',
       distance: '2,4 km',

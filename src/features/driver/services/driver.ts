@@ -1,6 +1,7 @@
 import type { components } from '../../../generated/api-types';
 import { apiRequest } from '../../../lib/api/client';
 import type { ParkingLot, ParkingSchedule } from '../mock';
+import { reservationPriceLabel } from '../reservationPricing';
 
 type NearbyDto = components['schemas']['DriverNearbyParkingDto'];
 type DetailDto = components['schemas']['DriverParkingDetailDto'];
@@ -83,6 +84,7 @@ export function fetchParkingQuote(
 
 function mapParking(row: NearbyDto | DetailDto | SearchDto): ParkingLot {
   const hourlyPriceArs = row.reservationHourPriceArs ?? 0;
+  const fractionPriceArs = row.reservationFractionPriceArs ?? 0;
   const distanceMeters =
     'distanceMeters' in row && typeof row.distanceMeters === 'number'
       ? row.distanceMeters
@@ -97,8 +99,9 @@ function mapParking(row: NearbyDto | DetailDto | SearchDto): ParkingLot {
       : 'Dirección no informada',
     distance: formatDistance(distanceMeters),
     eta: `${Math.max(1, Math.round(distanceMeters / 75))} min`,
-    priceLabel: formatHourlyPrice(hourlyPriceArs),
+    priceLabel: reservationPriceLabel(hourlyPriceArs),
     hourlyPriceArs,
+    fractionPriceArs,
     rating: '—',
     availableSpots: row.availableSpots,
     totalSpots: row.totalSpots,
@@ -114,10 +117,6 @@ function mapParking(row: NearbyDto | DetailDto | SearchDto): ParkingLot {
     reservationRules: row.reservationRules ?? null,
     coordinate: { latitude: row.latitude, longitude: row.longitude },
   };
-}
-
-function formatHourlyPrice(price: number): string {
-  return price > 0 ? `$${price.toLocaleString('es-AR')}/h` : 'Sin tarifa';
 }
 
 function formatDistance(meters: number): string {
