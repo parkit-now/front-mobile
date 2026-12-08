@@ -4,6 +4,7 @@ import type { SearchDestination } from '../discovery';
 import type { ParkingLot } from '../mock';
 import { searchDestinationSuggestions } from '../services/destinations';
 import type { SearchProvider } from '../services/searchDiagnostics';
+import { useDriverData } from './useDriverData';
 
 type SearchStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -23,6 +24,8 @@ export function useDestinationSearch(
   accessToken: string,
   coords?: Coordinate,
 ): DestinationSearchState {
+  const { activeVehicle } = useDriverData();
+  const activeVehicleId = activeVehicle?.id;
   const [status, setStatus] = useState<SearchStatus>('idle');
   const [places, setPlaces] = useState<SearchDestination[]>([]);
   const [results, setResults] = useState<SearchDestination[]>([]);
@@ -32,7 +35,13 @@ export function useDestinationSearch(
   const [retryKey, setRetryKey] = useState(0);
   const latitude = coords?.latitude;
   const longitude = coords?.longitude;
-  const searchKey = JSON.stringify([query, accessToken, latitude, longitude]);
+  const searchKey = JSON.stringify([
+    query,
+    accessToken,
+    latitude,
+    longitude,
+    activeVehicleId,
+  ]);
 
   useEffect(() => {
     if (query.trim().length < 3) {
@@ -51,7 +60,12 @@ export function useDestinationSearch(
         latitude !== undefined && longitude !== undefined
           ? { latitude, longitude }
           : undefined;
-      void searchDestinationSuggestions(query, accessToken, point)
+      void searchDestinationSuggestions(
+        query,
+        accessToken,
+        point,
+        activeVehicleId,
+      )
         .then((suggestions) => {
           if (!active) return;
           setPlaces(suggestions.places);
@@ -76,7 +90,15 @@ export function useDestinationSearch(
       active = false;
       clearTimeout(timeout);
     };
-  }, [query, accessToken, latitude, longitude, retryKey, searchKey]);
+  }, [
+    query,
+    accessToken,
+    latitude,
+    longitude,
+    retryKey,
+    searchKey,
+    activeVehicleId,
+  ]);
 
   const retry = useCallback(() => {
     setRetryKey((current) => current + 1);

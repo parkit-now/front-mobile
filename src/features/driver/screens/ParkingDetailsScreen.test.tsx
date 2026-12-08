@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../lib/api/client';
@@ -41,7 +41,12 @@ const QUOTE = {
   entryAt: '2030-05-10T13:00:00.000Z',
   exitAt: '2030-05-10T15:00:00.000Z',
   parkingId: 'p-1',
-  rate: { fractionPriceArs: 750, hourPriceArs: 1500, dailyCapArs: 0 },
+  rate: {
+    fractionPriceArs: 750,
+    hourPriceArs: 1500,
+    mediaEstadiaPriceArs: 9000,
+    stayPriceArs: 15000,
+  },
   totalArs: 3000,
 };
 
@@ -76,7 +81,53 @@ describe('ParkingDetailsScreen', () => {
 
     expect(await screen.findByText('Abierto ahora')).toBeTruthy();
     expect(screen.getByText('Reservable')).toBeTruthy();
-    expect(driver.fetchParkingDetail).toHaveBeenCalledWith('p-1', 'token');
+    expect(driver.fetchParkingDetail).toHaveBeenCalledWith(
+      'p-1',
+      'token',
+      'v-1',
+    );
+  });
+
+  it('sin vehículo identificado muestra las tarifas publicadas por categoría', async () => {
+    state.data = makeDriverData({ vehicles: [], activeVehicle: null });
+    driver.fetchParkingDetail.mockResolvedValue(
+      makeParking({
+        hourlyPriceArs: 0,
+        resolvedVehicleCategory: null,
+        reservationRates: [
+          {
+            category: 'car',
+            name: 'Auto',
+            hourPriceArs: 4000,
+            fractionPriceArs: 333.33,
+            mediaEstadiaPriceArs: 12000,
+            stayPriceArs: 18000,
+          },
+          {
+            category: 'pickup',
+            name: 'Pickup',
+            hourPriceArs: 5000,
+            fractionPriceArs: 416.67,
+            mediaEstadiaPriceArs: 16000,
+            stayPriceArs: 20000,
+          },
+        ],
+      }),
+    );
+    renderDetails();
+    expect(await screen.findByText('Auto')).toBeTruthy();
+    expect(screen.getByText('Pickup')).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Hora \$4.000 Fracción.*Media estadía \$12.000 Estadía \$18.000/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Hora \$5.000 Fracción.*Media estadía \$16.000 Estadía \$20.000/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Tipo de vehículo')).toBeNull();
   });
 
   it('reintenta si falla el detalle', async () => {
@@ -104,7 +155,7 @@ describe('ParkingDetailsScreen', () => {
     expect(screen.queryByText('1ª hora')).toBeNull();
   });
 
-  it('muestra la tarifa de reservas como primera hora más fracción', async () => {
+  it('muestra los cuatro componentes de la tarifa de reservas', async () => {
     driver.fetchParkingDetail.mockResolvedValue(parking);
     renderDetails();
 
@@ -113,7 +164,9 @@ describe('ParkingDetailsScreen', () => {
     expect(screen.getByText('$1.500')).toBeTruthy();
     expect(screen.getByText('1ª hora')).toBeTruthy();
     expect(
-      screen.getByText('Primera hora $1.500 · después $125 cada 5 min'),
+      screen.getByText(
+        'Hora $1.500 Fracción (5 min) $125 Media estadía $9.000 Estadía $15.000',
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/\/h/)).toBeNull();
   });
@@ -130,7 +183,9 @@ describe('ParkingDetailsScreen', () => {
     fireEvent.click(await screen.findByText('Reservar ahora'));
     expect(screen.getByText('Confirmar reserva')).toBeTruthy();
     expect(
-      await screen.findByText('Primera hora $1.500 · después $750 cada 5 min'),
+      await screen.findByText(
+        'Hora $1.500 Fracción (5 min) $750 Media estadía $9.000 Estadía $15.000',
+      ),
     ).toBeTruthy();
     fireEvent.click(await screen.findByText('Reservar y pagar $3.000'));
 
@@ -146,6 +201,96 @@ describe('ParkingDetailsScreen', () => {
         entryAt: QUOTE.entryAt,
         exitAt: QUOTE.exitAt,
       }),
+    );
+  });
+
+  it('conserva fechas al cambiar de vehiculo e ignora la cotizacion anterior', async () => {
+    state.data = makeDriverData({
+      vehicles: [
+        makeVehicle(),
+        makeVehicle({
+          id: 'v-2',
+          plate: 'AC456EF',
+          category: 'suv',
+          isPrimary: false,
+        }),
+      ],
+    });
+    driver.fetchParkingDetail.mockResolvedValue(parking);
+    let resolveOld!: (value: typeof QUOTE) => void;
+    driver.fetchParkingQuote
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+      )
+      .mockResolvedValue({ ...QUOTE, totalArs: 6000 });
+    renderDetails();
+    fireEvent.click(await screen.findByText('Reservar ahora'));
+    await waitFor(() =>
+      expect(driver.fetchParkingQuote).toHaveBeenCalledTimes(1),
+    );
+    const firstWindow = driver.fetchParkingQuote.mock.calls[0][1] as {
+      entryAt: string;
+      exitAt: string;
+    };
+    fireEvent.click(screen.getByRole('radio', { name: /AC.*456.*EF/ }));
+    await waitFor(() =>
+      expect(state.data.selectVehicle).toHaveBeenCalledWith('v-2'),
+    );
+    expect(await screen.findByText('Reservar y pagar $6.000')).toBeTruthy();
+    expect(driver.fetchParkingQuote.mock.calls[1][1]).toEqual({
+      ...firstWindow,
+      vehiclePlate: 'AC456EF',
+    });
+    await act(async () => {
+      resolveOld(QUOTE);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Reservar y pagar $3.000')).toBeNull();
+    expect(screen.getByText('Reservar y pagar $6.000')).toBeTruthy();
+    expect(state.data.createReservation).not.toHaveBeenCalled();
+  });
+
+  it('si falla guardar el principal conserva el vehiculo y su cotizacion', async () => {
+    state.data = makeDriverData({
+      vehicles: [
+        makeVehicle(),
+        makeVehicle({
+          id: 'v-2',
+          plate: 'AC456EF',
+          category: 'suv',
+          isPrimary: false,
+        }),
+      ],
+    });
+    vi.mocked(state.data.selectVehicle).mockRejectedValue(
+      new ApiError(503, 'Unavailable', null),
+    );
+    driver.fetchParkingDetail.mockResolvedValue(parking);
+    renderDetails();
+    fireEvent.click(await screen.findByText('Reservar ahora'));
+    expect(await screen.findByText('Reservar y pagar $3.000')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /AC.*456.*EF/ }));
+    await waitFor(() =>
+      expect(state.data.selectVehicle).toHaveBeenCalledWith('v-2'),
+    );
+    expect(driver.fetchParkingQuote).toHaveBeenCalledTimes(1);
+    vi.mocked(state.data.createReservation).mockResolvedValue({
+      booking: makeBooking({ id: 'b-original' }),
+      checkoutUrl: 'https://mp.test',
+      holdExpiresAt: null,
+    });
+    fireEvent.click(screen.getByText('Reservar y pagar $3.000'));
+    await waitFor(() =>
+      expect(state.data.createReservation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          vehicle: expect.objectContaining({
+            id: 'v-1',
+            plate: 'AB123CD',
+          }) as unknown,
+        }),
+      ),
     );
   });
 

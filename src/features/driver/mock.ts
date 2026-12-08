@@ -42,6 +42,10 @@ export type ParkingLot = {
   // Fracción de 5 minutos que se cobra después de la primera hora. 0 si la
   // playa no toma reservas.
   fractionPriceArs: number;
+  reservationRates?: components['schemas']['DriverReservationRateDto'][];
+  resolvedVehicleCategory?: string | null;
+  mediaEstadiaPriceArs?: number | null;
+  stayPriceArs?: number | null;
   rating: string;
   availableSpots: number | null;
   // Capacidad total del estacionamiento (settings.capacity.total).

@@ -18,14 +18,16 @@ describe('reservationPricing', () => {
     expect(reservationPriceLabel(0)).toBe('Sin reservas');
   });
 
-  it('resume la tarifa como primera hora más fracción de 5 minutos', () => {
-    expect(reservationRateSummary(150, 12.5)).toBe(
-      'Primera hora $150 · después $12,5 cada 5 min',
+  it('muestra hora, fracción y los dos topes de la tarifa', () => {
+    expect(reservationRateSummary(150, 12.5, 900, 1500)).toBe(
+      'Hora $150\nFracción (5 min) $12,5\nMedia estadía $900\nEstadía $1.500',
     );
   });
 
-  it('sin fracción sólo informa la primera hora', () => {
-    expect(reservationRateSummary(1500, 0)).toBe('Primera hora $1.500');
+  it('distingue un tope ausente de uno no informado', () => {
+    expect(reservationRateSummary(1500, 0, 0, null)).toBe(
+      'Hora $1.500\nFracción (5 min) $0\nMedia estadía Sin tope\nEstadía No informada',
+    );
   });
 
   it('describe el precio para el lector de pantalla', () => {

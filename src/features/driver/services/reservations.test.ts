@@ -139,6 +139,7 @@ describe('reservas', () => {
         path: '/driver/reservations',
         body: expect.objectContaining({
           returnUrl: 'exp://localhost:8081/--/reservas/r-1',
+          pricingVersion: 2,
         }) as unknown,
       }),
     );

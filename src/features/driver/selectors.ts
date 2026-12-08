@@ -37,7 +37,10 @@ export function filterMapParkingLots<TParking extends ParkingLot>(
       !availableOnly ||
       (parking.availableSpots !== null && parking.availableSpots > 0);
     const matchesPrice =
-      maxHourlyPriceArs === null || parking.hourlyPriceArs <= maxHourlyPriceArs;
+      maxHourlyPriceArs === null ||
+      (parking.acceptsReservations &&
+        parking.hourlyPriceArs > 0 &&
+        parking.hourlyPriceArs <= maxHourlyPriceArs);
 
     return matchesAvailability && matchesPrice;
   });

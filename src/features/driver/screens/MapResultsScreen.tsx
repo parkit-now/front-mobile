@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../../../lib/notifications/ToastProvider';
 import { availabilityLabel, availabilityLevel } from '../availability';
 import { DriverIcon } from '../components/DriverIcon';
+import { ActiveVehicleSelect } from '../components/ActiveVehicleSelect';
+import { FloatingLayerHost } from '../components/FloatingLayer';
 import { LocationIssueModal } from '../components/LocationIssueModal';
 import { MapPanel } from '../components/MapPanel';
 import { formatArs, PriceFilterSheet } from '../components/PriceFilterSheet';
@@ -82,7 +84,7 @@ export function MapResultsScreen({ navigation, route }: Props) {
   }
 
   return (
-    <>
+    <FloatingLayerHost>
       <DiscoveryMap
         key={`${focus?.id ?? 'home'}:${recenterCount}`}
         focus={focus}
@@ -108,7 +110,7 @@ export function MapResultsScreen({ navigation, route }: Props) {
           void locate();
         }}
       />
-    </>
+    </FloatingLayerHost>
   );
 }
 
@@ -252,6 +254,7 @@ function DiscoveryMap({
       <View
         style={[styles.topControls, { top: insets.top + driverSpacing.sm }]}
       >
+        <ActiveVehicleSelect />
         <View style={styles.destinationBar}>
           <Pressable
             style={({ pressed }) => [
@@ -457,7 +460,7 @@ function DiscoveryMap({
                           setSelectedParkingId(parking.id);
                         }}
                         accessibilityRole="button"
-                        accessibilityLabel={`Seleccionar ${parking.name}, ${parking.distance}, ${reservationPriceAccessibility(parking.hourlyPriceArs)}`}
+                        accessibilityLabel={`Seleccionar ${parking.name}, ${parking.distance}, ${reservationPriceAccessibility(parking.hourlyPriceArs, parking.acceptsReservations)}`}
                       >
                         <View style={styles.otherResultCopy}>
                           <Text

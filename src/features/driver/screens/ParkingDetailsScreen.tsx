@@ -7,6 +7,8 @@ import { translateApiError } from '../../../lib/api/translate';
 import { useToast } from '../../../lib/notifications/ToastProvider';
 import { availabilityLabel, availabilityLevel } from '../availability';
 import { DriverIcon } from '../components/DriverIcon';
+import { ActiveVehicleSelect } from '../components/ActiveVehicleSelect';
+import { FloatingLayerHost } from '../components/FloatingLayer';
 import { ReservationModal } from '../components/ReservationModal';
 import { useDriverData } from '../hooks/useDriverData';
 import { useParkingDetail } from '../hooks/useParkingDetail';
@@ -16,7 +18,7 @@ import type {
   DriverRootParamList,
 } from '../navigation';
 import { StatusPill } from '../components/StatusPill';
-import { acceptedCategoriesLabel, unacceptedVehicleNotice } from '../vehicles';
+import { acceptedCategoriesLabel, categoryLabel } from '../vehicles';
 import { weeklySchedule } from '../schedules';
 import { fetchParkingQuote } from '../services/driver';
 import { FIRST_HOUR_UNIT, reservationRateSummary } from '../reservationPricing';
@@ -46,17 +48,19 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
         distance: routeParking.distance,
         eta: routeParking.eta,
       }
-    : routeParking;
+    : {
+        ...routeParking,
+        acceptsReservations: false,
+        hourlyPriceArs: 0,
+        priceLabel: '',
+        reservationVehicleCategories: [],
+      };
   // Sólo hay precio que mostrar si la playa toma reservas con tarifa cargada.
   const hasReservationPrice =
     parking.acceptsReservations && parking.hourlyPriceArs > 0;
   const quoteReservation = useCallback(
-    (input: { entryAt: string; exitAt: string }) =>
-      fetchParkingQuote(
-        parking.id,
-        { entryAt: input.entryAt, exitAt: input.exitAt },
-        accessToken,
-      ),
+    (input: { entryAt: string; exitAt: string; vehiclePlate: string }) =>
+      fetchParkingQuote(parking.id, input, accessToken),
     [accessToken, parking.id],
   );
   const availability =
@@ -65,7 +69,7 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
     ];
 
   return (
-    <View style={styles.page}>
+    <FloatingLayerHost style={styles.page}>
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -98,15 +102,19 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
           <Text style={styles.address}>{parking.address}</Text>
         </View>
 
+        <ActiveVehicleSelect />
+
         <View style={styles.summary}>
           {/* Es la tarifa de RESERVAS: la de caja depende del vehículo y la
               app no la conoce. Se aclara que es la primera hora porque
               después se cobra por fracción. */}
-          <SummaryValue
-            label="Reserva"
-            value={hasReservationPrice ? parking.priceLabel : '—'}
-            hint={hasReservationPrice ? FIRST_HOUR_UNIT : undefined}
-          />
+          {hasReservationPrice && (
+            <SummaryValue
+              label="Reserva"
+              value={hasReservationPrice ? parking.priceLabel : '—'}
+              hint={hasReservationPrice ? FIRST_HOUR_UNIT : undefined}
+            />
+          )}
           <SummaryValue label="Distancia" value={parking.distance} />
           <SummaryValue
             label="Disponibles"
@@ -186,29 +194,49 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
           </View>
           {parking.acceptsReservations ? (
             <>
-              <Text style={styles.reservationLine}>
-                {reservationRateSummary(
-                  parking.hourlyPriceArs,
-                  parking.fractionPriceArs,
+              {parking.resolvedVehicleCategory ||
+              !parking.reservationRates?.length ? (
+                <Text style={styles.reservationLine}>
+                  {reservationRateSummary(
+                    parking.hourlyPriceArs,
+                    parking.fractionPriceArs,
+                    parking.mediaEstadiaPriceArs,
+                    parking.stayPriceArs,
+                  )}
+                </Text>
+              ) : (
+                parking.reservationRates.map((rate) => (
+                  <View key={rate.category} style={{ marginBottom: 12 }}>
+                    <Text style={styles.sectionTitle}>
+                      {categoryLabel(
+                        rate.category as Parameters<typeof categoryLabel>[0],
+                        vehicleCategories,
+                      )}
+                    </Text>
+                    <Text style={styles.reservationLine}>
+                      {reservationRateSummary(
+                        rate.hourPriceArs,
+                        rate.fractionPriceArs,
+                        rate.mediaEstadiaPriceArs,
+                        rate.stayPriceArs,
+                      )}
+                    </Text>
+                  </View>
+                ))
+              )}
+              {!parking.resolvedVehicleCategory &&
+                !!parking.reservationRates?.length && (
+                  <Text style={styles.reservationWarning}>
+                    Para reservar, elegí un vehículo con marca y modelo
+                    clasificados por este estacionamiento.
+                  </Text>
                 )}
-              </Text>
               {parking.reservationVehicleCategories.length > 0 ? (
                 <Text style={styles.reservationLine}>
                   Reservas para:{' '}
                   {acceptedCategoriesLabel(
                     parking.reservationVehicleCategories,
                     vehicleCategories,
-                  )}
-                </Text>
-              ) : null}
-              {unacceptedVehicleNotice(
-                vehicles,
-                parking.reservationVehicleCategories,
-              ) ? (
-                <Text style={styles.reservationWarning}>
-                  {unacceptedVehicleNotice(
-                    vehicles,
-                    parking.reservationVehicleCategories,
                   )}
                 </Text>
               ) : null}
@@ -308,7 +336,7 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
           }}
         />
       ) : null}
-    </View>
+    </FloatingLayerHost>
   );
 }
 

@@ -82,7 +82,7 @@ export function MapPanel({
   const markersSignature = parkingLots
     .map(
       (parking) =>
-        `${parking.id}:${parking.availableSpots}:${parking.hourlyPriceArs}`,
+        `${parking.id}:${parking.availableSpots}:${parking.hourlyPriceArs}:${parking.priceLabel}`,
     )
     .join('|');
   useEffect(() => {
@@ -184,7 +184,7 @@ export function MapPanel({
               }}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${parking.name}, ${reservationPriceAccessibility(parking.hourlyPriceArs)}, ${availabilityLabel(parking.availableSpots)}`}
+              accessibilityLabel={`${parking.name}, ${reservationPriceAccessibility(parking.hourlyPriceArs, parking.acceptsReservations)}, ${availabilityLabel(parking.availableSpots)}`}
             >
               {/* Pin de precio con el color de la disponibilidad: píldora +
                   colita que apunta a la ubicación (anchor abajo al centro). */}
@@ -196,7 +196,8 @@ export function MapPanel({
                     style={[styles.pricePinText, { color: colors.markerText }]}
                     numberOfLines={1}
                   >
-                    {formatMarkerPrice(parking.hourlyPriceArs)}
+                    {parking.priceLabel ||
+                      formatMarkerPrice(parking.hourlyPriceArs)}
                   </Text>
                 </View>
                 <View

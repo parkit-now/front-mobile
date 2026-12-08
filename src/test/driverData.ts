@@ -31,6 +31,13 @@ export function makeDriverData(
 ): DriverData {
   return {
     accessToken: 'token',
+    activeVehicle:
+      overrides.vehicles?.find((v) => v.isPrimary) ??
+      overrides.vehicles?.[0] ??
+      null,
+    activeCategory: 'car',
+    selectingVehicle: false,
+    selectVehicle: vi.fn(() => Promise.resolve()),
     bookings: [],
     bookingsStatus: 'success',
     refreshBookings: vi.fn(() => Promise.resolve()),
