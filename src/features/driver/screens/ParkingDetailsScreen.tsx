@@ -17,7 +17,10 @@ import type {
   DiscoveryStackParamList,
   DriverRootParamList,
 } from '../navigation';
-import { StatusPill } from '../components/StatusPill';
+import { AvailabilityIndicator } from '../components/AvailabilityIndicator';
+import { LocationIssueModal } from '../components/LocationIssueModal';
+import { useDeviceLocation } from '../hooks/useDeviceLocation';
+import { parkingFromDevice } from '../geo';
 import { acceptedCategoriesLabel, categoryLabel } from '../vehicles';
 import { weeklySchedule } from '../schedules';
 import { fetchParkingQuote } from '../services/driver';
@@ -41,15 +44,13 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
   const [reservationParking, setReservationParking] =
     useState<ParkingLot | null>(null);
   const routeParking = route.params.parking;
+  const device = useDeviceLocation();
+  const [locationRequested, setLocationRequested] = useState(false);
   const detail = useParkingDetail(routeParking.id, accessToken);
   const parking: ParkingLot = detail.parking
-    ? {
-        ...detail.parking,
-        distance: routeParking.distance,
-        eta: routeParking.eta,
-      }
+    ? parkingFromDevice(detail.parking, device.location?.coordinate ?? null)
     : {
-        ...routeParking,
+        ...parkingFromDevice(routeParking, device.location?.coordinate ?? null),
         acceptsReservations: false,
         hourlyPriceArs: 0,
         priceLabel: '',
@@ -63,6 +64,18 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
       fetchParkingQuote(parking.id, input, accessToken),
     [accessToken, parking.id],
   );
+  const availableSpots = detail.parking?.availableSpots ?? null;
+  const availabilityFresh = detail.fresh && availableSpots !== null;
+  const updatedTime = detail.updatedAt
+    ? new Date(detail.updatedAt).toLocaleTimeString('es-AR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null;
+  const activateLocation = () => {
+    setLocationRequested(true);
+    void device.request();
+  };
   const availability =
     availabilityColors[
       availabilityLevel(parking.availableSpots, parking.totalSpots)
@@ -115,15 +128,50 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
               hint={hasReservationPrice ? FIRST_HOUR_UNIT : undefined}
             />
           )}
-          <SummaryValue label="Distancia" value={parking.distance} />
-          <SummaryValue
-            label="Disponibles"
-            value={
-              parking.availableSpots === null
-                ? '—'
-                : String(parking.availableSpots)
-            }
-          />
+          <View style={styles.summaryValue}>
+            <Text style={styles.summaryLabel}>Distancia</Text>
+            <Text style={styles.summaryText}>{parking.distance || '—'}</Text>
+            {!parking.distance ? (
+              <Pressable
+                onPress={activateLocation}
+                disabled={device.pending}
+                accessibilityRole="button"
+              >
+                <Text style={styles.retryText}>
+                  {device.pending ? 'Buscando ubicación…' : 'Activar ubicación'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.summaryValue}>
+            <View style={styles.availabilityHeading}>
+              <Text style={styles.summaryLabel}>Plazas disponibles</Text>
+              <AvailabilityIndicator active={availabilityFresh} />
+            </View>
+            <Text style={styles.summaryText}>
+              {availableSpots === null ? 'Sin datos' : String(availableSpots)}
+            </Text>
+            {!availabilityFresh ? (
+              <Text style={styles.summaryHint}>
+                {updatedTime
+                  ? `Sin actualizar · ${updatedTime}`
+                  : detail.status === 'error'
+                    ? 'No pudimos actualizar'
+                    : availableSpots === null && detail.status === 'success'
+                      ? 'Disponibilidad no informada'
+                      : 'Consultando disponibilidad'}
+              </Text>
+            ) : null}
+            {detail.status === 'error' ? (
+              <Pressable
+                onPress={detail.retry}
+                accessibilityRole="button"
+                accessibilityLabel="Reintentar disponibilidad"
+              >
+                <Text style={styles.retryText}>Actualizar plazas</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.section}>
@@ -182,15 +230,7 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Reservas</Text>
-            {detail.status === 'success' ? (
-              <StatusPill
-                label={
-                  parking.acceptsReservations ? 'Reservable' : 'Sin reservas'
-                }
-                tone={parking.acceptsReservations ? 'ok' : 'muted'}
-              />
-            ) : null}
+            <Text style={styles.sectionTitle}>Precios</Text>
           </View>
           {parking.acceptsReservations ? (
             <>
@@ -264,7 +304,11 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
           style={[styles.notice, { backgroundColor: availability.surface }]}
         >
           <Text style={[styles.noticeTitle, { color: availability.text }]}>
-            {availabilityLabel(parking.availableSpots)}
+            {availabilityFresh
+              ? availabilityLabel(availableSpots)
+              : availableSpots === null
+                ? 'Disponibilidad sin datos'
+                : `Último dato: ${availableSpots} plazas disponibles`}
           </Text>
           <Text style={styles.noticeCopy}>
             La disponibilidad es informativa y no garantiza un lugar hasta
@@ -294,6 +338,15 @@ export function ParkingDetailsScreen({ navigation, route }: Props) {
         </Pressable>
       </ScrollView>
 
+      <LocationIssueModal
+        issue={locationRequested ? device.issue : null}
+        pending={device.pending}
+        onClose={() => {
+          setLocationRequested(false);
+          device.clearIssue();
+        }}
+        onRetry={activateLocation}
+      />
       {reservationParking ? (
         <ReservationModal
           parking={reservationParking}
@@ -412,6 +465,12 @@ const styles = StyleSheet.create({
     borderColor: driverColors.border,
     borderRadius: driverRadius.card,
     flexDirection: 'row',
+  },
+  availabilityHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   sectionHeader: {
     flexDirection: 'row',

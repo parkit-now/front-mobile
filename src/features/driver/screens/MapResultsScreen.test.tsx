@@ -14,6 +14,15 @@ import {
 import { makeParking } from '../testFixtures';
 import { MapResultsScreen } from './MapResultsScreen';
 
+const device = vi.hoisted(() => ({
+  location: null as null | {
+    coordinate: { latitude: number; longitude: number };
+  },
+  adopt: vi.fn(),
+}));
+vi.mock('../hooks/useDeviceLocation', () => ({
+  useDeviceLocation: () => device,
+}));
 const state = vi.hoisted(() => ({
   data: null as unknown as ReturnType<typeof makeDriverData>,
 }));
@@ -97,11 +106,33 @@ function renderMap(destination?: SearchDestination) {
 describe('MapResultsScreen', () => {
   beforeEach(() => {
     resetNavigation();
+    device.location = null;
     state.data = makeDriverData();
     location.getLocationIfGranted.mockResolvedValue(null);
     location.requestCurrentLocation.mockReset();
     driver.fetchNearbyParkings.mockResolvedValue([cheap, pricey]);
     directions.openDirections.mockReset();
+  });
+
+  it('buscar otra zona no cambia la distancia desde el teléfono', async () => {
+    device.location = { coordinate: cheap.coordinate };
+    renderMap(DESTINATION);
+    await screen.findByText('2 cocheras Parkit cerca');
+    expect(
+      screen.getAllByText('0 m · 1 min aprox. en vehículo').length,
+    ).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText('Mover mapa'));
+    fireEvent.click(screen.getByText('Buscar en esta zona'));
+    await waitFor(() =>
+      expect(driver.fetchNearbyParkings).toHaveBeenLastCalledWith(
+        { latitude: -34.58, longitude: -58.42 },
+        'token',
+        undefined,
+      ),
+    );
+    expect(
+      screen.getAllByText('0 m · 1 min aprox. en vehículo').length,
+    ).toBeGreaterThan(0);
   });
 
   it('busca alrededor del destino y muestra la cochera más cercana', async () => {
@@ -137,7 +168,7 @@ describe('MapResultsScreen', () => {
     fireEvent.click(screen.getByText('Ver estacionamiento'));
 
     expect(navigation.navigate).toHaveBeenCalledWith('ParkingDetails', {
-      parking: pricey,
+      parking: { ...pricey, distance: '', eta: '' },
     });
   });
 

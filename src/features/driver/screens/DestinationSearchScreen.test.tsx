@@ -201,7 +201,7 @@ describe('DestinationSearchScreen', () => {
     fireEvent.click(await screen.findByText('Playa Corrientes'));
 
     expect(navigation.navigate).toHaveBeenCalledWith('ParkingDetails', {
-      parking,
+      parking: { ...parking, distance: '', eta: '' },
     });
   });
 

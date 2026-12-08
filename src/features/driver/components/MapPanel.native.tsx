@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import MapView, {
   Marker,
   type MapMarker,
@@ -9,7 +15,7 @@ import MapView, {
 import { availabilityLabel, availabilityLevel } from '../availability';
 import {
   reservationPriceAccessibility,
-  reservationPriceLabel,
+  markerPriceLabel,
 } from '../reservationPricing';
 import { availabilityColors, driverColors } from '../theme';
 import { DriverIcon } from './DriverIcon';
@@ -45,6 +51,8 @@ export function MapPanel({
   onRegionChangeComplete,
 }: MapPanelProps) {
   const [ready, setReady] = useState(false);
+  const { fontScale } = useWindowDimensions();
+  const [labelWidths, setLabelWidths] = useState<Record<string, number>>({});
   const mapRef = useRef<MapView>(null);
   const markerRefs = useRef(new Map<string, MapMarker>());
 
@@ -82,7 +90,7 @@ export function MapPanel({
   const markersSignature = parkingLots
     .map(
       (parking) =>
-        `${parking.id}:${parking.availableSpots}:${parking.hourlyPriceArs}:${parking.priceLabel}`,
+        `${parking.id}:${parking.availableSpots}:${parking.hourlyPriceArs}:${markerPriceLabel(parking)}:${labelWidths[`${fontScale}:${markerPriceLabel(parking)}`] ?? ''}`,
     )
     .join('|');
   useEffect(() => {
@@ -165,6 +173,9 @@ export function MapPanel({
             parking.totalSpots,
           );
           const colors = availabilityColors[level];
+          const label = markerPriceLabel(parking);
+          const labelKey = `${fontScale}:${label}`;
+          const pillWidth = labelWidths[labelKey] ?? 142;
           return (
             <Marker
               // Key estable: cambiarla recrea el marker nativo y deja pins
@@ -189,15 +200,40 @@ export function MapPanel({
               {/* Pin de precio con el color de la disponibilidad: píldora +
                   colita que apunta a la ubicación (anchor abajo al centro). */}
               <View collapsable={false} style={styles.pricePin}>
+                <Text
+                  accessible={false}
+                  style={[styles.pricePinText, styles.labelMeasure]}
+                  numberOfLines={1}
+                  onTextLayout={({ nativeEvent }) => {
+                    const measured = nativeEvent.lines[0]?.width;
+                    if (!measured || !Number.isFinite(measured)) return;
+                    const width = Math.min(
+                      142,
+                      Math.max(52, Math.ceil(measured) + 20),
+                    );
+                    setLabelWidths((current) =>
+                      current[labelKey] === width
+                        ? current
+                        : { ...current, [labelKey]: width },
+                    );
+                  }}
+                >
+                  {label}
+                </Text>
                 <View
-                  style={[styles.pricePill, { backgroundColor: colors.marker }]}
+                  testID={`price-pill-${parking.id}`}
+                  style={[
+                    styles.pricePill,
+                    { backgroundColor: colors.marker, width: pillWidth },
+                  ]}
                 >
                   <Text
                     style={[styles.pricePinText, { color: colors.markerText }]}
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.5}
                   >
-                    {parking.priceLabel ||
-                      formatMarkerPrice(parking.hourlyPriceArs)}
+                    {label}
                   </Text>
                 </View>
                 <View
@@ -248,17 +284,16 @@ const styles = StyleSheet.create({
   // regenerarse antes del nuevo layout y quedar mezclada. Con el marco
   // constante la imagen nunca cambia de dimensiones: sólo cambia lo de adentro.
   pricePin: {
-    width: 96,
+    width: 148,
     height: 44,
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
   pricePill: {
-    minWidth: 68,
     height: 32,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     borderRadius: 16,
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: driverColors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -273,9 +308,12 @@ const styles = StyleSheet.create({
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
   },
+  labelMeasure: { position: 'absolute', opacity: 0, top: 0 },
   pricePinText: {
     fontSize: 14,
     fontWeight: '800',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   loading: {
     ...StyleSheet.absoluteFillObject,
@@ -289,9 +327,3 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 });
-
-// "$1.800": la primera hora de reserva, sin unidad para que el pin sea
-// compacto (la unidad se ve en la tarjeta y en el detalle).
-function formatMarkerPrice(hourlyPriceArs: number): string {
-  return reservationPriceLabel(hourlyPriceArs);
-}

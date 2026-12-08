@@ -151,6 +151,21 @@ vi.mock('@react-navigation/native', () => ({
   getFocusedRouteNameFromRoute: () => undefined,
 }));
 
+vi.mock('expo-location', () => ({
+  PermissionStatus: { GRANTED: 'granted', DENIED: 'denied' },
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: vi
+    .fn()
+    .mockResolvedValue({ status: 'denied', canAskAgain: true }),
+  requestForegroundPermissionsAsync: vi
+    .fn()
+    .mockResolvedValue({ status: 'denied', canAskAgain: true }),
+  hasServicesEnabledAsync: vi.fn().mockResolvedValue(true),
+  getCurrentPositionAsync: vi.fn().mockResolvedValue(null),
+  getLastKnownPositionAsync: vi.fn().mockResolvedValue(null),
+  watchPositionAsync: vi.fn().mockResolvedValue({ remove: vi.fn() }),
+}));
+
 vi.mock('expo-linking', () => ({
   createURL: vi.fn((path: string) => `parkit://${path}`),
   parse: vi.fn(() => ({ path: null, queryParams: {} })),

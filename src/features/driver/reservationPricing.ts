@@ -26,6 +26,18 @@ export function reservationPriceLabel(hourPriceArs: number): string {
   return hourPriceArs > 0 ? formatArs(hourPriceArs) : NO_RESERVATIONS_LABEL;
 }
 
+/** The backend resolves the selected model in each parking's catalog. */
+export function markerPriceLabel(parking: {
+  acceptsReservations: boolean;
+  hourlyPriceArs: number;
+  resolvedVehicleCategory?: string | null;
+}): string {
+  if (!parking.acceptsReservations) return NO_RESERVATIONS_LABEL;
+  if (!parking.resolvedVehicleCategory || parking.hourlyPriceArs <= 0)
+    return 'Ver tarifas';
+  return formatArs(parking.hourlyPriceArs);
+}
+
 /** Los cuatro valores de la tarifa, sin calcular ejemplos de duración. */
 export function reservationRateSummary(
   hourPriceArs: number,
