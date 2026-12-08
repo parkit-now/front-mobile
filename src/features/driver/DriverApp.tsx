@@ -32,7 +32,11 @@ const ICON_BY_ROUTE: Record<keyof DriverTabParamList, DriverIconName> = {
 
 export function DriverApp({ session }: Props) {
   return (
-    <DriverDataProvider accessToken={session.access_token}>
+    <DriverDataProvider
+      key={session.user.id}
+      userId={session.user.id}
+      accessToken={session.access_token}
+    >
       <DriverNavigation session={session} />
     </DriverDataProvider>
   );

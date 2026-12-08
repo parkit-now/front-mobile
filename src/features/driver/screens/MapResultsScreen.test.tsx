@@ -115,6 +115,7 @@ describe('MapResultsScreen', () => {
     expect(driver.fetchNearbyParkings).toHaveBeenCalledWith(
       DESTINATION.coordinate,
       'token',
+      undefined,
     );
   });
 
@@ -125,6 +126,7 @@ describe('MapResultsScreen', () => {
     expect(driver.fetchNearbyParkings).toHaveBeenCalledWith(
       DEFAULT_DISCOVERY_CENTER,
       'token',
+      undefined,
     );
   });
 
@@ -215,6 +217,7 @@ describe('MapResultsScreen', () => {
       expect(driver.fetchNearbyParkings).toHaveBeenLastCalledWith(
         { latitude: -34.58, longitude: -58.42 },
         'token',
+        undefined,
       ),
     );
     expect(

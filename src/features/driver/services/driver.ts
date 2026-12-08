@@ -12,6 +12,7 @@ export type DriverQuote = components['schemas']['QuoteDto'];
 export async function fetchNearbyParkings(
   center: { latitude: number; longitude: number },
   bearer: string,
+  vehicleId?: string,
 ): Promise<ParkingLot[]> {
   const query = new URLSearchParams({
     latitude: String(center.latitude),
@@ -20,7 +21,7 @@ export async function fetchNearbyParkings(
   });
   const rows = await apiRequest<NearbyDto[]>({
     method: 'GET',
-    path: `/driver/parkings?${query.toString()}`,
+    path: `/driver/parkings?${query.toString()}${vehicleId ? `&vehicleId=${encodeURIComponent(vehicleId)}` : ''}`,
     bearer,
   });
   return rows.map(mapParking);
@@ -35,8 +36,10 @@ export async function searchParkingsByName(
   q: string,
   bearer: string,
   coords?: { latitude: number; longitude: number },
+  vehicleId?: string,
 ): Promise<ParkingLot[]> {
   const query = new URLSearchParams({ q });
+  if (vehicleId) query.set('vehicleId', vehicleId);
   if (coords) {
     query.set('latitude', String(coords.latitude));
     query.set('longitude', String(coords.longitude));
@@ -56,10 +59,11 @@ export async function searchParkingsByName(
 export async function fetchParkingDetail(
   parkingId: string,
   bearer: string,
+  vehicleId?: string,
 ): Promise<ParkingLot> {
   const row = await apiRequest<DetailDto>({
     method: 'GET',
-    path: `/driver/parkings/${parkingId}`,
+    path: `/driver/parkings/${parkingId}${vehicleId ? `?vehicleId=${encodeURIComponent(vehicleId)}` : ''}`,
     bearer,
   });
   return mapParking(row);
@@ -67,10 +71,11 @@ export async function fetchParkingDetail(
 
 export function fetchParkingQuote(
   parkingId: string,
-  input: { entryAt: string; exitAt: string },
+  input: { entryAt: string; exitAt: string; vehiclePlate: string },
   bearer: string,
 ): Promise<DriverQuote> {
   const body: CreateQuoteDto = {
+    vehiclePlate: input.vehiclePlate,
     entryAt: input.entryAt,
     exitAt: input.exitAt,
   };
@@ -99,9 +104,17 @@ function mapParking(row: NearbyDto | DetailDto | SearchDto): ParkingLot {
       : 'Dirección no informada',
     distance: formatDistance(distanceMeters),
     eta: `${Math.max(1, Math.round(distanceMeters / 75))} min`,
-    priceLabel: reservationPriceLabel(hourlyPriceArs),
+    priceLabel: row.acceptsReservations
+      ? hourlyPriceArs > 0
+        ? reservationPriceLabel(hourlyPriceArs)
+        : 'Ver tarifas'
+      : '',
+    reservationRates: row.reservationRates ?? [],
+    resolvedVehicleCategory: row.resolvedVehicleCategory ?? null,
     hourlyPriceArs,
     fractionPriceArs,
+    mediaEstadiaPriceArs: row.reservationMediaEstadiaPriceArs ?? null,
+    stayPriceArs: row.reservationStayPriceArs ?? null,
     rating: '—',
     availableSpots: row.availableSpots,
     totalSpots: row.totalSpots,

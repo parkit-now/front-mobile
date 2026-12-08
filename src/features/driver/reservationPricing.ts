@@ -3,8 +3,8 @@
  *
  * El dueño la configura en la web igual que las de caja: la primera hora se
  * cobra completa y después se cobra por fracción de 5 minutos (con topes de
- * media estadía y estadía). La app sólo recibe la hora y la fracción; los topes
- * los aplica el backend al cotizar, así que acá no se promete nada sobre ellos.
+ * media estadía y estadía). Se muestran los cuatro valores publicados;
+ * el backend aplica estas reglas al cotizar.
  *
  * Por eso el precio que se muestra es el de la PRIMERA HORA, nunca "por hora":
  * después de esa hora el conductor no paga horas enteras sino fracciones.
@@ -26,23 +26,31 @@ export function reservationPriceLabel(hourPriceArs: number): string {
   return hourPriceArs > 0 ? formatArs(hourPriceArs) : NO_RESERVATIONS_LABEL;
 }
 
-/**
- * "Primera hora $1.500 · después $125 cada 5 min". Sin fracción, la estadía
- * después de la primera hora no suma nada, así que sólo se informa la hora.
- */
+/** Los cuatro valores de la tarifa, sin calcular ejemplos de duración. */
 export function reservationRateSummary(
   hourPriceArs: number,
   fractionPriceArs: number,
+  mediaEstadiaPriceArs?: number | null,
+  stayPriceArs?: number | null,
 ): string {
-  const firstHour = `Primera hora ${formatArs(hourPriceArs)}`;
-  return fractionPriceArs > 0
-    ? `${firstHour} · después ${formatArs(fractionPriceArs)} cada 5 min`
-    : firstHour;
+  const capLabel = (price: number | null | undefined) =>
+    price == null ? 'No informada' : price > 0 ? formatArs(price) : 'Sin tope';
+  return [
+    `Hora ${formatArs(hourPriceArs)}`,
+    `Fracción (5 min) ${formatArs(fractionPriceArs)}`,
+    `Media estadía ${capLabel(mediaEstadiaPriceArs)}`,
+    `Estadía ${capLabel(stayPriceArs)}`,
+  ].join('\n');
 }
 
 /** Lo que lee el lector de pantalla en lugar del precio compacto. */
-export function reservationPriceAccessibility(hourPriceArs: number): string {
+export function reservationPriceAccessibility(
+  hourPriceArs: number,
+  acceptsReservations = hourPriceArs > 0,
+): string {
   return hourPriceArs > 0
     ? `reserva ${formatArs(hourPriceArs)} la primera hora`
-    : 'no toma reservas';
+    : acceptsReservations
+      ? 'consultar tarifas por categoría'
+      : 'no toma reservas';
 }

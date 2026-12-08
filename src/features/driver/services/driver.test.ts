@@ -24,6 +24,8 @@ function row(overrides: Record<string, unknown> = {}) {
     openNow: true,
     reservationHourPriceArs: 1500,
     reservationFractionPriceArs: 125,
+    reservationMediaEstadiaPriceArs: 9000,
+    reservationStayPriceArs: 15000,
     distanceMeters: 450,
     ...overrides,
   };
@@ -54,6 +56,8 @@ describe('servicios del conductor', () => {
       priceLabel: '$1.500',
       hourlyPriceArs: 1500,
       fractionPriceArs: 125,
+      mediaEstadiaPriceArs: 9000,
+      stayPriceArs: 15000,
       services: ['Reserva anticipada'],
       openUntil: 'Abierto ahora',
       reservationMaxDaysAhead: 7,
@@ -82,7 +86,7 @@ describe('servicios del conductor', () => {
 
     expect(parking).toMatchObject({
       address: 'Dirección no informada',
-      priceLabel: 'Sin reservas',
+      priceLabel: '',
       hourlyPriceArs: 0,
       fractionPriceArs: 0,
       services: [],
@@ -134,7 +138,11 @@ describe('servicios del conductor', () => {
 
     await fetchParkingQuote(
       'p-1',
-      { entryAt: '2030-01-01T10:00:00Z', exitAt: '2030-01-01T12:00:00Z' },
+      {
+        entryAt: '2030-01-01T10:00:00Z',
+        exitAt: '2030-01-01T12:00:00Z',
+        vehiclePlate: 'AB123CD',
+      },
       'token',
     );
 
@@ -144,6 +152,7 @@ describe('servicios del conductor', () => {
       body: {
         entryAt: '2030-01-01T10:00:00Z',
         exitAt: '2030-01-01T12:00:00Z',
+        vehiclePlate: 'AB123CD',
       },
       bearer: 'token',
     });

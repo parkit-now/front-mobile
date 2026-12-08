@@ -11,6 +11,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import logo from '../../../../images/logo.jpeg';
 import { useToast } from '../../../lib/notifications/ToastProvider';
 import { DriverIcon } from '../components/DriverIcon';
+import { ActiveVehicleSelect } from '../components/ActiveVehicleSelect';
+import { FloatingLayerHost } from '../components/FloatingLayer';
 import { LocationIssueModal } from '../components/LocationIssueModal';
 import { DEFAULT_DISCOVERY_CENTER, type SearchDestination } from '../discovery';
 import { useCurrentLocation } from '../hooks/useCurrentLocation';
@@ -53,7 +55,7 @@ export function DiscoveryHomeScreen({ navigation }: Props) {
   }
 
   return (
-    <>
+    <FloatingLayerHost>
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -90,6 +92,7 @@ export function DiscoveryHomeScreen({ navigation }: Props) {
 
         <View style={styles.searchSection}>
           <Text style={styles.title}>¿A dónde vas?</Text>
+          <ActiveVehicleSelect />
           <Pressable
             style={({ pressed }) => [
               styles.searchButton,
@@ -193,7 +196,7 @@ export function DiscoveryHomeScreen({ navigation }: Props) {
           void openCurrentLocation();
         }}
       />
-    </>
+    </FloatingLayerHost>
   );
 }
 

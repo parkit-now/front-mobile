@@ -16,6 +16,7 @@ const reservations = vi.hoisted(() => ({
 }));
 const vehicles = vi.hoisted(() => ({
   listVehicles: vi.fn(),
+  selectPrimaryVehicle: vi.fn(),
   createVehicle: vi.fn(),
   updateVehicle: vi.fn(),
   deleteVehicle: vi.fn(),
@@ -60,6 +61,73 @@ describe('DriverDataProvider', () => {
     expect(result.current.bookingsStatus).toBe('success');
     expect(result.current.vehicles).toEqual([vehicle]);
     expect(reservations.listReservations).toHaveBeenCalledWith('token');
+  });
+
+  it('cambia el principal solo al confirmar el servidor y conserva el anterior ante error', async () => {
+    const second = makeVehicle({
+      id: 'v-2',
+      plate: 'AC456DE',
+      category: 'pickup',
+      isPrimary: false,
+    });
+    vehicles.listVehicles.mockResolvedValue([vehicle, second]);
+    const { result } = await renderData();
+    expect(result.current.activeVehicle?.id).toBe('v-1');
+    vehicles.selectPrimaryVehicle.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => {
+      await expect(result.current.selectVehicle('v-2')).rejects.toThrow(
+        'offline',
+      );
+    });
+    expect(result.current.activeVehicle?.id).toBe('v-1');
+    vehicles.selectPrimaryVehicle.mockResolvedValue({
+      ...second,
+      isPrimary: true,
+    });
+    await act(() => result.current.selectVehicle('v-2'));
+    expect(result.current.activeCategory).toBe('pickup');
+    expect(result.current.vehicles.filter((v) => v.isPrimary)).toHaveLength(1);
+  });
+
+  it('una lectura anterior no reemplaza la selección confirmada', async () => {
+    const second = makeVehicle({
+      id: 'v-2',
+      category: 'suv',
+      isPrimary: false,
+    });
+    vehicles.listVehicles.mockResolvedValue([vehicle, second]);
+    const { result } = await renderData();
+    let resolve!: (rows: (typeof vehicle)[]) => void;
+    vehicles.listVehicles.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    let reading!: Promise<void>;
+    act(() => {
+      reading = result.current.refreshVehicles();
+    });
+    vehicles.selectPrimaryVehicle.mockResolvedValue({
+      ...second,
+      isPrimary: true,
+    });
+    await act(() => result.current.selectVehicle('v-2'));
+    await act(async () => {
+      resolve([vehicle, second]);
+      await reading;
+    });
+    expect(result.current.activeCategory).toBe('suv');
+  });
+
+  it('sin vehículos no elige una categoría y un fallo de carga no equivale a lista vacía', async () => {
+    vehicles.listVehicles.mockResolvedValue([]);
+    const { result } = await renderData();
+    expect(result.current.activeCategory).toBeUndefined();
+    expect(result.current.activeVehicle).toBeNull();
+    vehicles.listVehicles.mockRejectedValue(new Error('offline'));
+    await act(() => result.current.refreshVehicles());
+    expect(result.current.vehiclesStatus).toBe('error');
+    expect(result.current.activeCategory).toBeUndefined();
   });
 
   it('marca error si alguna lista no carga', async () => {

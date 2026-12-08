@@ -180,6 +180,7 @@ describe('DestinationSearchScreen', () => {
       'Corr',
       'token',
       undefined,
+      undefined,
     );
     expect(recents.saveRecentDestination).toHaveBeenCalledWith(address);
     expect(navigation.navigate).toHaveBeenCalledWith('MapResults', {

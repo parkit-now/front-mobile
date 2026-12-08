@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { Linking } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeDriverData } from '../../../test/driverData';
+import { makeDriverData, makeVehicle } from '../../../test/driverData';
 import { navigation, resetNavigation } from '../../../test/navigation';
 import { renderWithProviders } from '../../../test/render';
 import {
@@ -68,6 +68,21 @@ describe('DiscoveryHomeScreen', () => {
     recents.saveRecentDestination.mockImplementation(
       (destination: SearchDestination) => Promise.resolve([destination]),
     );
+  });
+
+  it('sin vehículos no muestra un selector de categorías', () => {
+    renderHome();
+    expect(screen.queryByText('Tipo de vehículo')).toBeNull();
+    expect(screen.queryByText('Vehículo activo')).toBeNull();
+  });
+
+  it('identifica el vehículo por patente y modelo en lugar de pedir una categoría', () => {
+    state.data = makeDriverData({
+      vehicles: [makeVehicle({ brand: 'Toyota', model: 'Corolla Cross' })],
+    });
+    renderHome();
+    expect(screen.getByText('AB123CD · Toyota Corolla Cross')).toBeTruthy();
+    expect(screen.queryByText('Tipo de vehículo')).toBeNull();
   });
 
   it('abre la búsqueda en el mapa desde el buscador', () => {
@@ -162,6 +177,7 @@ describe('DiscoveryHomeScreen', () => {
     expect(driver.fetchNearbyParkings).toHaveBeenCalledWith(
       DEFAULT_DISCOVERY_CENTER,
       'token',
+      undefined,
     );
 
     fireEvent.click(screen.getByText('Playa Dos'));
@@ -179,6 +195,7 @@ describe('DiscoveryHomeScreen', () => {
     expect(driver.fetchNearbyParkings).toHaveBeenCalledWith(
       HERE.coordinate,
       'token',
+      undefined,
     );
   });
 

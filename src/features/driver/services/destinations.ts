@@ -23,12 +23,18 @@ export async function searchDestinationSuggestions(
   query: string,
   bearer: string,
   coords?: { latitude: number; longitude: number },
+  vehicleId?: string,
 ): Promise<DestinationSuggestions> {
   const [places, addresses, parkings] = await Promise.allSettled([
     searchPhotonPlaces(query),
     searchGeorefAddresses(query),
     diagnoseSearch('parkings', async (httpStatus) => {
-      const results = await searchParkingsByName(query.trim(), bearer, coords);
+      const results = await searchParkingsByName(
+        query.trim(),
+        bearer,
+        coords,
+        vehicleId,
+      );
       httpStatus(200);
       return results;
     }),

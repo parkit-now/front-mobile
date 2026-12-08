@@ -55,7 +55,7 @@ export async function createReservation(
   },
   bearer: string,
 ): Promise<CreatedReservation> {
-  const body: CreateReservationDto = input;
+  const body: CreateReservationDto = { ...input, pricingVersion: 2 };
   return toCreated(
     await apiRequest<CheckoutResponse>({
       method: 'POST',

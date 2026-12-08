@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import * as Linking from 'expo-linking';
+import { AppState } from 'react-native';
+import { selectPrimaryVehicle } from '../services/vehicles';
 import type { Booking, ParkingLot } from '../mock';
 import { buildReturnUrl } from '../reservationLinks';
 import { createStaleResponseGuard } from '../staleResponseGuard';
@@ -39,6 +41,10 @@ import {
 type LoadStatus = 'loading' | 'success' | 'error';
 
 type DriverDataContextValue = {
+  activeVehicle: DriverVehicle | null;
+  activeCategory: string | undefined;
+  selectingVehicle: boolean;
+  selectVehicle: (id: string) => Promise<void>;
   accessToken: string;
   bookings: Booking[];
   bookingsStatus: 'loading' | 'success' | 'error';
@@ -91,6 +97,7 @@ export function DriverDataProvider({
   children,
 }: {
   accessToken: string;
+  userId?: string;
   children: ReactNode;
 }) {
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -99,6 +106,9 @@ export function DriverDataProvider({
   >('loading');
   const [vehicles, setVehicles] = useState<DriverVehicle[]>([]);
   const [vehiclesStatus, setVehiclesStatus] = useState<LoadStatus>('loading');
+  const [selectingVehicle, setSelectingVehicle] = useState(false);
+  const selectingRef = useRef(false);
+  const vehicleRead = useRef(0);
 
   const [vehicleCategories, setVehicleCategories] = useState<
     ReservableCategoryOption[]
@@ -142,13 +152,18 @@ export function DriverDataProvider({
   }, [refreshBookings]);
 
   const refreshVehicles = useCallback(async () => {
+    if (selectingRef.current) return;
+    const read = ++vehicleRead.current;
     setVehiclesStatus((current) =>
       current === 'success' ? current : 'loading',
     );
     try {
-      setVehicles(await listVehicles(accessToken));
+      const rows = await listVehicles(accessToken);
+      if (read !== vehicleRead.current) return;
+      setVehicles(rows);
       setVehiclesStatus('success');
     } catch {
+      if (read !== vehicleRead.current) return;
       setVehiclesStatus('error');
     }
   }, [accessToken]);
@@ -156,6 +171,39 @@ export function DriverDataProvider({
   useEffect(() => {
     void refreshVehicles();
   }, [refreshVehicles]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshVehicles();
+    });
+    return () => subscription.remove();
+  }, [refreshVehicles]);
+
+  const activeVehicle =
+    vehicles.find((v) => v.isPrimary) ?? vehicles[0] ?? null;
+  const activeCategory =
+    vehiclesStatus === 'success' ? activeVehicle?.category : undefined;
+  const selectVehicle = useCallback(
+    async (id: string) => {
+      if (selectingRef.current) return;
+      selectingRef.current = true;
+      setSelectingVehicle(true);
+      ++vehicleRead.current;
+      try {
+        const selected = await selectPrimaryVehicle(id, accessToken);
+        setVehicles((current) =>
+          current.map((v) =>
+            v.id === selected.id ? selected : { ...v, isPrimary: false },
+          ),
+        );
+        setVehiclesStatus('success');
+      } finally {
+        selectingRef.current = false;
+        setSelectingVehicle(false);
+      }
+    },
+    [accessToken],
+  );
 
   const upsertBooking = useCallback((booking: Booking) => {
     setBookings((current) => [
@@ -269,6 +317,10 @@ export function DriverDataProvider({
   const value = useMemo(
     () => ({
       accessToken,
+      activeVehicle,
+      activeCategory,
+      selectingVehicle,
+      selectVehicle,
       bookings,
       bookingsStatus,
       refreshBookings,
@@ -287,6 +339,10 @@ export function DriverDataProvider({
     }),
     [
       accessToken,
+      activeVehicle,
+      activeCategory,
+      selectingVehicle,
+      selectVehicle,
       bookings,
       bookingsStatus,
       refreshBookings,

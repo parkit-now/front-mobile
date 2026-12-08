@@ -75,6 +75,19 @@ export async function deleteVehicle(
   });
 }
 
+export async function selectPrimaryVehicle(
+  vehicleId: string,
+  bearer: string,
+): Promise<DriverVehicle> {
+  const row = await apiRequest<VehicleDto>({
+    method: 'PATCH',
+    path: `/driver/vehicles/${vehicleId}`,
+    body: { isPrimary: true } satisfies UpdateVehicleDto,
+    bearer,
+  });
+  return toDriverVehicle(row);
+}
+
 export function toDriverVehicle(row: VehicleDto): DriverVehicle {
   return {
     id: row.id,

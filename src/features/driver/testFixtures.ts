@@ -50,6 +50,8 @@ export function makeParking(overrides: Partial<ParkingLot> = {}): ParkingLot {
     priceLabel: '$1.500',
     hourlyPriceArs: 1500,
     fractionPriceArs: 125,
+    mediaEstadiaPriceArs: 9000,
+    stayPriceArs: 15000,
     rating: '—',
     availableSpots: 12,
     totalSpots: 40,

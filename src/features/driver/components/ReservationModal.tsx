@@ -27,11 +27,8 @@ import { useDriverData } from '../hooks/useDriverData';
 import { formatArs, policyText } from '../reservationStatus';
 import { reservationRateSummary } from '../reservationPricing';
 import {
-  acceptedVehicles,
-  describeVehicle,
   formatPlate,
   pickReservationVehicle,
-  unacceptedVehicleNotice,
   type DriverVehicle,
 } from '../vehicles';
 import { DriverIcon, vehicleIconName } from './DriverIcon';
@@ -59,7 +56,11 @@ type Props = {
   parking: ParkingLot;
   vehicles: DriverVehicle[];
   onCancel: () => void;
-  onQuote: (input: { entryAt: string; exitAt: string }) => Promise<DriverQuote>;
+  onQuote: (input: {
+    entryAt: string;
+    exitAt: string;
+    vehiclePlate: string;
+  }) => Promise<DriverQuote>;
   /**
    * Crea la reserva. `reservationId` es la clave de idempotencia: la misma en
    * todos los reintentos de este modal. Si rechaza, el modal queda abierto.
@@ -81,7 +82,7 @@ export function ReservationModal({
   onConfirm,
   onManageVehicles,
 }: Props) {
-  const { vehicleCategories } = useDriverData();
+  const { selectVehicle, selectingVehicle } = useDriverData();
   // El backend exige las dos cosas: horario de apertura y horario de reservas.
   const schedules = useMemo(
     () =>
@@ -91,15 +92,8 @@ export function ReservationModal({
       ),
     [parking.schedules, parking.reservationHours],
   );
-  // Sólo los vehículos del conductor que el estacionamiento acepta.
-  const eligibleVehicles = useMemo(
-    () => acceptedVehicles(vehicles, parking.reservationVehicleCategories),
-    [vehicles, parking.reservationVehicleCategories],
-  );
-  const vehicleNotice = unacceptedVehicleNotice(
-    vehicles,
-    parking.reservationVehicleCategories,
-  );
+  // El servidor resuelve la clasificación del modelo en la playa al cotizar.
+  const eligibleVehicles = vehicles;
   const [selectedId, setSelectedId] = useState(
     () => pickReservationVehicle(eligibleVehicles)?.id,
   );
@@ -198,6 +192,8 @@ export function ReservationModal({
   }
 
   const [quote, setQuote] = useState<DriverQuote | null>(null);
+  const [quotedKey, setQuotedKey] = useState('');
+  const quoteKey = JSON.stringify([entryAt, exitAt, selectedVehicle?.plate]);
   const [quotePending, setQuotePending] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
 
@@ -220,7 +216,7 @@ export function ReservationModal({
   }, [exits]);
 
   useEffect(() => {
-    if (!entryAt || !exitAt) {
+    if (!entryAt || !exitAt || !selectedVehicle) {
       setQuote(null);
       return;
     }
@@ -228,10 +224,11 @@ export function ReservationModal({
     setQuotePending(true);
     setQuote(null);
     setQuoteError(null);
-    void onQuote({ entryAt, exitAt })
+    void onQuote({ entryAt, exitAt, vehiclePlate: selectedVehicle.plate })
       .then((result) => {
         if (!active) return;
         setQuote(result);
+        setQuotedKey(quoteKey);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -244,9 +241,13 @@ export function ReservationModal({
     return () => {
       active = false;
     };
-  }, [entryAt, exitAt, onQuote]);
+  }, [entryAt, exitAt, onQuote, selectedVehicle?.plate, quoteKey]);
 
-  const canConfirm = Boolean(selectedVehicle && quote) && !confirming;
+  const canConfirm =
+    Boolean(selectedVehicle && quote) &&
+    quotedKey === quoteKey &&
+    !confirming &&
+    !selectingVehicle;
 
   return (
     <Modal
@@ -376,8 +377,7 @@ export function ReservationModal({
                 {vehicles.length === 0 || eligibleVehicles.length === 0 ? (
                   <View style={styles.emptyVehicles}>
                     <Text style={styles.emptyText}>
-                      {vehicleNotice ??
-                        'Agregá un vehículo para poder reservar.'}
+                      Agregá un vehículo para poder reservar.
                     </Text>
                   </View>
                 ) : (
@@ -392,11 +392,17 @@ export function ReservationModal({
                           pressed && styles.pressed,
                         ]}
                         onPress={() => {
-                          setSelectedId(vehicle.id);
+                          if (selectingVehicle || confirming) return;
+                          void selectVehicle(vehicle.id)
+                            .then(() => setSelectedId(vehicle.id))
+                            .catch((error: unknown) =>
+                              setQuoteError(translateApiError(error)),
+                            );
                         }}
+                        disabled={selectingVehicle || confirming}
                         accessibilityRole="radio"
                         accessibilityState={{ selected }}
-                        accessibilityLabel={`${formatPlate(vehicle.plate)}, ${describeVehicle(vehicle, vehicleCategories)}`}
+                        accessibilityLabel={`${formatPlate(vehicle.plate)}, ${[vehicle.brand, vehicle.model].filter(Boolean).join(' ')}`}
                       >
                         <DriverIcon
                           name={vehicleIconName(vehicle.category)}
@@ -414,7 +420,9 @@ export function ReservationModal({
                             ) : null}
                           </Text>
                           <Text style={styles.vehicleMeta} numberOfLines={1}>
-                            {describeVehicle(vehicle, vehicleCategories)}
+                            {[vehicle.brand, vehicle.model]
+                              .filter(Boolean)
+                              .join(' ') || 'Vehículo'}
                           </Text>
                         </View>
                         <View
@@ -453,6 +461,8 @@ export function ReservationModal({
                       {reservationRateSummary(
                         quote.rate.hourPriceArs,
                         quote.rate.fractionPriceArs,
+                        quote.rate.mediaEstadiaPriceArs,
+                        quote.rate.stayPriceArs,
                       )}
                     </Text>
                   </>
@@ -502,7 +512,7 @@ export function ReservationModal({
                   pressed && styles.pressed,
                 ]}
                 onPress={() => {
-                  if (!selectedVehicle || !quote || confirming) return;
+                  if (!canConfirm || !selectedVehicle || !quote) return;
                   setConfirming(true);
                   void onConfirm({
                     reservationId,

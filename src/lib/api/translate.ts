@@ -42,6 +42,8 @@ const NETWORK_MESSAGE =
 // Catalogo estable de `code` provisto por el backend.
 // Fuente: backend/src/utils/exceptions/error-codes.ts
 const CODE_MESSAGES: Record<string, string> = {
+  RESERVATION_VEHICLE_MODEL_NOT_CLASSIFIED:
+    'Para reservar, elegí un vehículo con marca y modelo clasificados por este estacionamiento.',
   ARCA_PRIMARY_REQUIRED: 'Primero vinculá la cuenta primaria de ARCA.',
   ARCA_ACCOUNT_DUPLICATE:
     'Ya existe una cuenta con ese CUIT, entorno y punto de venta.',
