@@ -21,6 +21,10 @@ import { useStartLocation } from '../hooks/useStartLocation';
 import type { ParkingLot } from '../mock';
 import type { DiscoveryStackParamList } from '../navigation';
 import {
+  FIRST_HOUR_UNIT,
+  reservationPriceAccessibility,
+} from '../reservationPricing';
+import {
   driverColors,
   driverLayout,
   driverRadius,
@@ -227,7 +231,7 @@ function HomeParkings({ nearUser, center, onOpen }: HomeParkingsProps) {
               onOpen(parking);
             }}
             accessibilityRole="button"
-            accessibilityLabel={`${parking.name}, ${parking.address}, ${parking.priceLabel}`}
+            accessibilityLabel={`${parking.name}, ${parking.address}, ${reservationPriceAccessibility(parking.hourlyPriceArs)}`}
           >
             <View style={styles.recentIcon}>
               <DriverIcon name="car" size={18} color={driverColors.brand} />
@@ -244,7 +248,12 @@ function HomeParkings({ nearUser, center, onOpen }: HomeParkingsProps) {
                   : parking.address}
               </Text>
             </View>
-            <Text style={styles.parkingPrice}>{parking.priceLabel}</Text>
+            <View style={styles.parkingPriceBlock}>
+              <Text style={styles.parkingPrice}>{parking.priceLabel}</Text>
+              {parking.hourlyPriceArs > 0 ? (
+                <Text style={styles.parkingPriceUnit}>{FIRST_HOUR_UNIT}</Text>
+              ) : null}
+            </View>
           </Pressable>
         ))}
       </View>
@@ -385,11 +394,13 @@ const styles = StyleSheet.create({
     color: driverColors.textSecondary,
     fontSize: 13,
   },
+  parkingPriceBlock: { alignItems: 'flex-end' },
   parkingPrice: {
     color: driverColors.text,
     fontSize: 14,
     fontWeight: '700',
   },
+  parkingPriceUnit: { color: driverColors.textMuted, fontSize: 11 },
   networkCopy: {
     marginTop: 'auto',
     color: driverColors.textMuted,

@@ -33,6 +33,10 @@ import { useStartLocation } from '../hooks/useStartLocation';
 import type { ParkingLot } from '../mock';
 import type { DiscoveryStackParamList } from '../navigation';
 import { filterMapParkingLots, priceSliderBounds } from '../selectors';
+import {
+  FIRST_HOUR_UNIT,
+  reservationPriceAccessibility,
+} from '../reservationPricing';
 import { openDirections } from '../services/directions';
 import {
   availabilityColors,
@@ -453,7 +457,7 @@ function DiscoveryMap({
                           setSelectedParkingId(parking.id);
                         }}
                         accessibilityRole="button"
-                        accessibilityLabel={`Seleccionar ${parking.name}, ${parking.distance}, ${parking.priceLabel}`}
+                        accessibilityLabel={`Seleccionar ${parking.name}, ${parking.distance}, ${reservationPriceAccessibility(parking.hourlyPriceArs)}`}
                       >
                         <View style={styles.otherResultCopy}>
                           <Text
@@ -468,7 +472,7 @@ function DiscoveryMap({
                         </View>
                         <View style={styles.otherResultPrice}>
                           <Text style={styles.otherResultPriceValue}>
-                            {parking.priceLabel.replace('/h', '')}
+                            {parking.priceLabel}
                           </Text>
                           <Text
                             style={[
@@ -630,10 +634,11 @@ function ParkingPreview({
           </Text>
         </View>
         <View style={styles.parkingPrice}>
-          <Text style={styles.priceValue}>
-            {parking.priceLabel.replace('/h', '')}
-          </Text>
-          <Text style={styles.priceUnit}>por hora</Text>
+          <Text style={styles.priceValue}>{parking.priceLabel}</Text>
+          {/* Primera hora y no "por hora": después se cobra por fracción. */}
+          {parking.hourlyPriceArs > 0 ? (
+            <Text style={styles.priceUnit}>{FIRST_HOUR_UNIT}</Text>
+          ) : null}
         </View>
       </View>
 

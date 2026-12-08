@@ -76,14 +76,14 @@ const cheap = makeParking({
   id: 'p-1',
   name: 'Playa Barata',
   hourlyPriceArs: 1000,
-  priceLabel: '$1.000/h',
+  priceLabel: '$1.000',
   availableSpots: 0,
 });
 const pricey = makeParking({
   id: 'p-2',
   name: 'Playa Cara',
   hourlyPriceArs: 3000,
-  priceLabel: '$3.000/h',
+  priceLabel: '$3.000',
   availableSpots: 10,
 });
 
